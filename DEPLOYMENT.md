@@ -1,5 +1,12 @@
 # LinChat 部署记录
 
+## 2026-12-28 迷你独立窗口登录修复（云端和正式客户端 1.2.18）
+
+- [v1.2.18 正式发行](https://github.com/Lin-6499/ChatForPlay/releases/tag/v1.2.18)，标签 `0ade6b9a9fcb731db8617c91a9ea9bdefefea8f2`。1.2.17 更新逻辑从公开渠道下载到 `ready`：107,710,133 字节，安装包 SHA-256 `6e712894e467f1460fb7973860c3ee59dd2f537066491c25984bfe8b069687d8`，SHA-512 和全部 9 个附件摘要通过。
+- 普通房间成员通过正式 preload/IPC 路径、真实 Electron Session 和无桌面窗口的渲染器验证；无头 Chromium 验证独立 Cookie 环境登录、账号不一致、网络失败、会话过期后回到原房间。打包后的服务端、桌面模块和 web 资源已核对。
+- 部署前确认无在执行的主持回合或棋盘对局；大乱斗最近一次成功动作距升级 813 秒、最近一次房间访问或变更距升级 666 秒，超过最长一局时长。完整备份 `/var/backups/linchat/update-20261228-163128-lNjwaZ`。公网健康为 1.2.18，HTML、JS、CSS 与本地逐字节一致；原 34 张业务表、8 个附件、2 个有效会话和模型密钥对照通过。Linux SHA-256 `93aa3636f783acf4d221a10c51a256b872adb7ebafb9ad1394f66e7eec39a9c7`。
+- 验证记录：`dist/verification/mini-fix-1.2.18/`。用户从旧桌面客户端检查更新并重启，关掉之前的小窗后重开即可使用新的原生会话路径。
+
 ## 2026-12-28 1.2.17 正式桌面更新
 
 - [GitHub 正式发行 v1.2.17](https://github.com/Lin-6499/ChatForPlay/releases/tag/v1.2.17) 已设为 Latest；标签指向 `13013cba98132bef78fb683d7de2894dccb994ef`。发布的是下节中已安装和部署的同一批产物。
