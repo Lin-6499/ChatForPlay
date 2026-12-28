@@ -1,5 +1,12 @@
 # LinChat 部署记录
 
+## 2026-12-28 1.2.17 正式桌面更新
+
+- [GitHub 正式发行 v1.2.17](https://github.com/Lin-6499/ChatForPlay/releases/tag/v1.2.17) 已设为 Latest；标签指向 `13013cba98132bef78fb683d7de2894dccb994ef`。发布的是下节中已安装和部署的同一批产物。
+- 匿名检查确认 9 个附件的大小和 SHA-256 与本地一致，公开 `latest.yml` 和 blockmap 与构建产物逐字节一致。
+- 使用与已发行 1.2.15 相同的更新模块、GitHub provider 和原安装版更新配置，以隔离缓存运行检查与全量下载。更新状态为 `ready`，从公开渠道下载的安装包为 107,709,212 字节，SHA-512 与更新清单一致，SHA-256 为 `f400cfe8948d75289e76061ecdaf1d61853ca881ba439a14dd714d08a9c16aae`。1.2.17 不会重复提示同版更新。
+- 验证记录：`dist/github-release.json`、`dist/verification/brawl-release-1.2.17/published-update.json`。此发布步骤没有重新安装客户端或重启云端服务。
+
 ## 2026-12-28 火柴人大乱斗与独立窗口（本机＋云端 1.2.17）
 
 - 按用户选择，将当前 Windows 安装版从 1.2.15 原位更新至 1.2.17，并将 `chat.linblog.site` 从 1.2.16 升至 1.2.17。本节记录本机安装及云端上线，当时尚未发布公共桌面更新。
