@@ -97,6 +97,29 @@ async function main() {
     await page.waitForTimeout(2800)
     assert.equal(await position(), 12)
     results.push('Mobile hop remains in the board; an authoritative relocation cancels stale hops')
+    for (const scale of [0.5, 1.5]) {
+      await page.evaluate(scale => {
+        const board = document.querySelector('.estate-board')
+        board.style.transformOrigin = 'top left'
+        board.style.transform = `scale(${scale})`
+        window.reset()
+      }, scale)
+      await page.waitForFunction(() => document.querySelector('[data-pawn="1"]').closest('[data-tile]').dataset.tile === '22')
+      const before = await page.locator('[data-pawn="1"]').boundingBox()
+      await page.evaluate(() => window.move())
+      await page.waitForFunction(() => {
+        const pawn = document.querySelector('[data-pawn="1"]')
+        const animation = pawn.getAnimations()[0]
+        if (pawn.closest('[data-tile]').dataset.tile !== '23' || !animation) return false
+        animation.pause(); animation.currentTime = 0
+        return true
+      })
+      const start = await page.locator('[data-pawn="1"]').boundingBox()
+      assert.ok(Math.abs(start.x - before.x) < 2 && Math.abs(start.y - before.y) < 2, `Scaled hop starts at its previous position (${scale})`)
+      await page.evaluate(() => window.reset())
+    }
+    await page.evaluate(() => { document.querySelector('.estate-board').style.transform = '' })
+    results.push('50% and 150% zoom preserve hop origins without double-scaling FLIP offsets')
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.evaluate(() => window.reset())
     await page.waitForTimeout(100)

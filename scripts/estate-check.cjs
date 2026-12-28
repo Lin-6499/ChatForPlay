@@ -111,13 +111,13 @@ async function main() {
     // Waiting is for actual persistent server deadlines, not a test-only endpoint.
     let upgraded = false, bought = false, recoveryChecked = false
     const trace = []
-    for (let step = 0; step < 250; step++) {
+    for (let step = 0; step < 500; step++) {
       state = await read()
       const g = state.game
       trace.push({ step, round: g.round, phase: g.phase, current: g.current, version: g.version })
       if (g.phase === 'finished') break
-      if (g.phase === 'end_turn') {
-        await waitPhaseChange('end_turn')
+      if (['end_turn', 'chance_draw'].includes(g.phase)) {
+        await waitPhaseChange(g.phase, 16000)
         continue
       }
       const p = g.players[g.current], cookie = accountByID.get(p.id).cookie
@@ -128,6 +128,9 @@ async function main() {
       } else if (g.phase === 'purchase_decision') {
         action = p.cash >= state.tiles[p.position].price + 300 ? 'buy' : 'decline'
         if (action === 'buy') bought = true
+      } else if (g.phase === 'auction') {
+        await waitPhaseChange('auction', 25000)
+        continue
       } else if (g.phase === 'check_decision') action = p.cash >= 500 ? 'check_release' : 'check_wait'
       else if (g.phase === 'market_decision') action = p.cash >= 700 ? 'market_buy' : 'market_leave'
       else if (g.phase === 'debt') {

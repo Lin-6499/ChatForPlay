@@ -7,6 +7,35 @@ related_targets: ["web/src/EstateBoard.vue","web/src/EstateToken.vue","web/src/e
 
 # 地产大亨 · Operate
 
+## Proportional game zoom · 2026-12-28
+
+- Follow-up: move live turn actions into the board's central free area. User subsequently required no vertical centre scrolling: switch between turn actions and property details, with a native dialog for expanded/long content; overflow presents an explicit expand action instead of clipped interactive controls.
+- Independent-board button opens the same match at `?estateBoard=1#estate=N`, rendering only the square board and central controls. Browser popup shares authenticated origin; Electron explicitly allows this same-origin board route with isolated web preferences and blocks nested windows. Main window remains intact.
+- Independent-board central typography defaults to120%, with100/120/140/160% controls persisted locally. Inverse board-scale compensation keeps text the same screen-pixel size as the window shrinks; top-layer dialogs reset that compensation. Perimeter geometry stays fixed. Headless checks verify actual text growth, unchanged board size, resize invariance, persistence and real same-match actions;660px large-type capture reviewed.
+- Smaller independent windows now use a separate50% board floor (main layout remains80%) and Electron minimum440×480. Below75% board scale, hide secondary tile IDs and use one-row pawn docks; names/prices/owners retain screen-pixel font floors. Headless440×480 and500×600 captures verify full-square fit, stable chosen central typography and no centre scrolling; oversized content uses the existing expand dialog. Browser-native minimum frame dimensions remain browser-controlled.
+- Headless acceptance verifies the square popup, absent surrounding panels, centre without vertical scrolling, expanded trade form and existing six social scenarios. Native Electron popup code receives syntax review; no visible desktop acceptance window is launched.
+
+- User requested proportional resizing. The live play table uses a fixed1320px coordinate space, with container-based layout rules so the board, pawns, typography and side columns scale together instead of reflowing at viewport breakpoints.
+- Native-size toolbar offers automatic width/height fit,80–150% manual scale, increments and one-click fit reset. Following user feedback, scaling never falls below80%. Compact windows switch to a board/turn-operation focus view, hiding application navigation, player holdings and chat. Full-interface toggle restores auxiliary panels; overflow scrolls inside the game viewport instead of reducing readability further.
+- FLIP pawn offsets convert viewport pixels to board pixels to preserve trajectories under scaling.
+- Headless real-server checks cover1440×1000,820×600,390×780, square geometry, shared pawn scale,80% floor, compact focus/restore, bounded scrolling, manual controls and actual tile hit testing. Updated compact captures reviewed for visible board labels and native-sized escape controls. No production deployment.
+
+## Bank extension · local
+
+User selected bank panel plus bounded loans, not deposits or stocks. New estate-v3 rooms inherit social rules and add one100–500 loan/player/game, flat10%, due after three personal turns, partial/full early repayment and liability-adjusted net worth. Old rooms retain rules. Bank is an inline service panel accessible from header; quotes explain liquidation rent effects, confirmation explicitly states total debt, and a filtered bank-only cash/loan ledger distinguishes payouts from liabilities. Opening the bank never pauses deadlines. No AI or production deployment.
+
+Bank finish review first required a local unknown-result recovery control and corrected loan-aware net-worth rule text. Both resolved: sticky bank-local original-request retry with visible/uncertain status, inline normal sending, and formula conditioned onestate-v3. Five real-server headless bank scenarios pass, including viewport/hit-test assertions before retries on desktop and390px mobile. Scoped independent verdict: **ship**, both findings resolved; no production release or deployment. Evidence: `dist/verification/estate-bank/`.
+
+## Phase2 social extension · local
+
+User chose social-only, explicitly no paid AI commentary. Extend the established table with an inline trade offer/accept flow and shared auction controls inside the persistent decision area. New rooms opt in to spectator access at creation; observers see public state/replay but never group chat or actions. Six stable numbered coloured pawns use a two-row dock. Personal records sit in room list; historical replay is a clearly labelled separate read-only section with no mutation tools. Existing estate-v1 rules remain unchanged; new rooms use estate-v2. Scope/tests and exact rules: docs/ESTATE_SOCIAL.md. No global theme redesign, no production deployment.
+
+### Local finish evidence
+
+Independent review: **ship**, scoped to local phase2. Confirmed transaction/receipt-backed trade and auction actions, participant versus observer authorization, deck-free read-only replay and participant-only capped records. All11 social screenshots inspected;14 source/build hashes matched. Six social headless scenarios and14 incumbent estate scenarios pass, as do campaign, pending-request, pawn-motion and reading-position regressions; Go tests/vet/build pass. Six-player twelve-round completion is a rule-level test, not a full six-player browser-game claim. Evidence: `dist/verification/estate-social/` and incumbent estate reports.
+
+Nonblocking follow-up: the auction heading/countdown can scroll above the visible bid form inside the bounded action panel. Bid controls are reachable; keeping the countdown visible is a subsequent UX improvement. No paid AI, release or cloud update performed.
+
 Confirmed: desktop-first, 2–4 real players, 24 tiles and 12 rounds. Full rule and interaction brief: docs/ESTATE_V1.md.
 
 ## Direction contract
@@ -54,3 +83,11 @@ User screenshot rejected muted inherited pawn colours. Replaced with independent
 - Reduced motion displays the final authoritative position immediately without a spatial animation. No dependency, decorative board animation or server-rule change.
 - `node scripts/estate-motion-check.cjs --capture` validates eight visible steps through a corner under100ms snapshot refreshes, interruption,390px layout and reduced motion. Actual component wall-clock frames and reports: `dist/verification/estate-motion/realtime-normal/` and `realtime-reduced/`. Skill recorder evidence is also retained in `normal/` and `reduced/`, but replay of separately created WAAPI effects cannot establish the timer-driven total journey; use wall-clock frames for trajectory and timing.
 - Motion review was performed inline using the skill's degraded reviewer because nested-agent depth prevented an independent reviewer. Scoped component verdict: ship; low-end hardware performance and complete multiplayer motion sequencing were not measured. Web/server builds and real-server estate edge checks pass. Detector only reports pre-existing isolated light-theme fixture colours.
+
+## Chance-event reel · 2026-11-27
+
+- User reported that random events vanished before they could read them. Preserve the Operate board and adaptive ink palette; one vertical name reel is the focal moment, not a workspace entrance.
+- Server-persisted `chance_draw` waits800ms plus300ms per dice step for the existing board journey, spins2400ms with deceleration, then reserves6000ms for the event title/effect before applying money, relocation or subsequent decisions. No client-side randomness, extra action, dependency, or sound. Refresh retains the same card and timestamps.
+- Reduced motion uses a stationary drawing message, then the same result and reading countdown. The current action panel carries the sequence and remains ahead of the board on compact screens.
+- Three isolated real-server headless scenarios cover1440px desktop,390px mobile, reduced motion, unscrolled result visibility, refresh, six-second dwell and single settlement. All12 cards exercise deferred/persisted resolution in Go tests. Evidence: `dist/verification/estate-chance/`.
+- Skill motion captures are supplemental: their frozen-animation playback cannot prove timer-driven result replacement; `realtime-normal/` and `realtime-reduced/` show actual wall-clock spin, reveal and continued reading. Nested-agent depth prevented an independent motion reviewer; inline degraded review is scoped to these captures, not low-end performance or assistive-technology certification. No cloud deployment or installer release.

@@ -7,6 +7,34 @@ const { spawn } = require('node:child_process')
 const { randomUUID } = require('node:crypto')
 const root = path.resolve(__dirname,'..')
 const listen = server => new Promise(resolve => server.listen(0,'127.0.0.1',() => resolve(server.address().port)))
+// A local preview seat has a separate origin and one fixture-only identity.
+// Both HTTP and WebSocket requests use that seat; no login cookie goes in a URL.
+async function previewSeat(url, cookie) {
+  const target = new URL(url)
+  const origin = () => `http://127.0.0.1:${proxy.address().port}`
+  const allowed = req => req.headers.host === new URL(origin()).host && (!req.headers.origin || req.headers.origin === origin())
+  const headersFor = req => ({ ...req.headers, host: target.host, cookie, ...(req.headers.origin ? { origin: url } : {}) })
+  const sockets = new Set()
+  const proxy = http.createServer((req, res) => {
+    if (!allowed(req)) { res.writeHead(403); res.end(); return }
+    const forwarded = http.request({ hostname: '127.0.0.1', port: target.port, path: req.url, method: req.method, headers: headersFor(req) }, upstream => {
+      res.writeHead(upstream.statusCode, upstream.headers); upstream.pipe(res)
+    })
+    forwarded.on('error', () => { res.writeHead(502); res.end() }); req.pipe(forwarded)
+  })
+  proxy.on('connection', socket => { sockets.add(socket); socket.on('close', () => sockets.delete(socket)) })
+  proxy.on('upgrade', (req, socket, head) => {
+    if (!allowed(req)) { socket.destroy(); return }
+    const upstream = net.connect(Number(target.port), '127.0.0.1', () => {
+      upstream.write(`${req.method} ${req.url} HTTP/1.1\r\n${Object.entries(headersFor(req)).map(([k, v]) => `${k}: ${v}`).join('\r\n')}\r\n\r\n`)
+      if (head.length) upstream.write(head)
+      socket.pipe(upstream); upstream.pipe(socket)
+    })
+    upstream.on('error', () => socket.destroy()); socket.on('error', () => upstream.destroy()); socket.on('close', () => upstream.destroy())
+  })
+  await listen(proxy)
+  return { url: origin(), close() { for (const socket of sockets) socket.destroy(); proxy.close() } }
+}
 async function fixture() {
   const out=path.join(root,'dist','verification')
   fs.mkdirSync(out,{recursive:true})
@@ -59,28 +87,12 @@ async function fixture() {
     res.end(JSON.stringify({choices:[{message:{role:'assistant',content:null,tool_calls:[{id:randomUUID(),type:'function',function:{name,arguments:JSON.stringify(args)}}]}}]}))
   })
   const modelPort=await listen(model)
-  const proxy=http.createServer((req,res)=>{
-    const headers={...req.headers,host:`127.0.0.1:${port}`,cookie:owner.cookie}
-    if(headers.origin===`http://127.0.0.1:${proxy.address().port}`)headers.origin=url
-    const forwarded=http.request(url+req.url,{method:req.method,headers},upstream=>{
-      res.writeHead(upstream.statusCode,upstream.headers);upstream.pipe(res)
-    })
-    forwarded.on('error',()=>{res.writeHead(502);res.end()});req.pipe(forwarded)
-  })
-  proxy.on('upgrade',(req,socket,head)=>{
-    const target=net.connect(port,'127.0.0.1',()=>{
-      const headers={...req.headers,host:`127.0.0.1:${port}`,origin:url,cookie:owner.cookie}
-      target.write(`${req.method} ${req.url} HTTP/1.1\r\n${Object.entries(headers).map(([k,v])=>`${k}: ${v}`).join('\r\n')}\r\n\r\n`)
-      if(head.length)target.write(head);socket.pipe(target);target.pipe(socket)
-    })
-    target.on('error',()=>socket.destroy());socket.on('error',()=>target.destroy());socket.on('close',()=>target.destroy())
-  })
-  const proxyPort=await listen(proxy)
+  const preview=await previewSeat(url,owner.cookie)
   const stop=async()=>{
-    proxy.closeAllConnections();proxy.close();model.closeAllConnections();model.close()
+    preview.close();model.closeAllConnections();model.close()
     if(child.exitCode===null){child.stdin.write('shutdown\n');await new Promise(resolve=>child.once('exit',resolve))}
   }
-  return {url,preview:`http://127.0.0.1:${proxyPort}/#campaign=${cid}`,modelURL:`http://127.0.0.1:${modelPort}/v1`,data,api,owner,player,outsider,route,state,cid,password,stop}
+  return {url,preview:`${preview.url}/#campaign=${cid}`,modelURL:`http://127.0.0.1:${modelPort}/v1`,data,api,owner,player,outsider,route,state,cid,password,stop}
 }
 if(require.main===module)fixture().then(f=>{
   fs.writeFileSync(path.join(root,'dist','verification','campaign-preview.json'),JSON.stringify({pid:process.pid,url:f.url,preview:f.preview,modelURL:f.modelURL,data:f.data,campaign:f.cid},null,2))
@@ -88,4 +100,4 @@ if(require.main===module)fixture().then(f=>{
   process.once('SIGINT',()=>f.stop().then(()=>process.exit()))
   process.once('SIGTERM',()=>f.stop().then(()=>process.exit()))
 }).catch(e=>{console.error(e);process.exitCode=1})
-module.exports={fixture}
+module.exports={fixture,previewSeat}

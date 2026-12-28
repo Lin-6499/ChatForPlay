@@ -18,6 +18,12 @@ test('preview companions choose normal actions without altering dice or balances
   assert.deepEqual(choosePreviewAction(v), { action: 'sell', tile: 1 })
   v.game.properties[1].level = 1
   assert.deepEqual(choosePreviewAction(v), { action: 'mortgage', tile: 1 })
+  v.game.phase = 'trade_decision'
+  v.game.trade = { from: 1, to: 2, give_cash: 100, take_cash: 50 }
+  assert.deepEqual(choosePreviewAction(v, 2), { action: 'trade_accept' })
+  assert.equal(choosePreviewAction(v, 1), null)
+  v.game.trade.take_cash = 150
+  assert.deepEqual(choosePreviewAction(v, 2), { action: 'trade_decline' })
 })
 test('automatic companions act promptly but never for the human account', { timeout: 5000 }, async () => {
   let v = view(), count = 0, resolve

@@ -10,13 +10,14 @@ import (
 )
 
 type peer struct {
-	conn    *websocket.Conn
-	userID  int64
-	session string
-	expires time.Time
-	send    chan []byte
-	done    chan struct{}
-	once    sync.Once
+	conn     *websocket.Conn
+	userID   int64
+	roomOnly bool // game socket: participates in session shutdown, not chat fanout or presence
+	session  string
+	expires  time.Time
+	send     chan []byte
+	done     chan struct{}
+	once     sync.Once
 }
 
 func (p *peer) close() {
@@ -37,7 +38,7 @@ func (h *hub) online(uid int64) bool {
 	h.RLock()
 	defer h.RUnlock()
 	for p := range h.peers {
-		if p.userID == uid {
+		if !p.roomOnly && p.userID == uid {
 			return true
 		}
 	}
@@ -63,7 +64,7 @@ func (h *hub) fanout(ids []int64, all bool, v any) {
 	h.RLock()
 	defer h.RUnlock()
 	for p := range h.peers {
-		if all || selected[p.userID] {
+		if !p.roomOnly && (all || selected[p.userID]) {
 			select {
 			case p.send <- b:
 			case <-p.done:
@@ -116,7 +117,7 @@ func (a *app) websocket(w http.ResponseWriter, r *http.Request, u user) {
 	a.hub.RLock()
 	count := 0
 	for p := range a.hub.peers {
-		if p.userID == u.ID {
+		if !p.roomOnly && p.userID == u.ID {
 			count++
 		}
 	}

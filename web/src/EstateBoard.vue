@@ -2,7 +2,7 @@
 import type { EstateView } from './estate-types'
 import { nextTick, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import EstateToken from './EstateToken.vue'
-const props = defineProps<{ view: EstateView; selected: number }>()
+const props = withDefaults(defineProps<{ view: EstateView; selected: number; animate?: boolean }>(), { animate: true })
 const emit = defineEmits<{ select: [id: number] }>()
 function occupants(id: number) {
   const names = props.view.game.players.filter(p => !p.bankrupt && p.position === id).map(p => p.name)
@@ -28,7 +28,9 @@ async function hop(player: number, tile: number, gen: number) {
   if (gen !== generation || !before || matchMedia('(prefers-reduced-motion: reduce)').matches) return
   const pawn = board.value?.querySelector<HTMLElement>(selector)
   if (!pawn) return
-  const after = pawn.getBoundingClientRect(), x = before.x - after.x, y = before.y - after.y
+   // FLIP deltas are viewport pixels; transforms below use unscaled board pixels.
+   const scale = board.value ? board.value.getBoundingClientRect().width / board.value.offsetWidth : 1
+   const after = pawn.getBoundingClientRect(), x = (before.x - after.x) / scale, y = (before.y - after.y) / scale
   const animation = pawn.animate([
     { transform: `translate(${x}px, ${y}px)`, offset: 0 },
     { transform: `translate(${x * .5}px, ${y * .5 - 14}px) scale(1.08)`, offset: .45 },
@@ -48,7 +50,7 @@ watch(() => JSON.stringify([
   const g = props.view.game
   stop()
   const roll = g.events.filter(e => e.text.includes('掷出')).at(-1)?.seq || 0
-  const animate = g.id === previousID && roll > previousRoll && !matchMedia('(prefers-reduced-motion: reduce)').matches
+  const animate = props.animate && g.id === previousID && roll > previousRoll && !matchMedia('(prefers-reduced-motion: reduce)').matches
   const gen = generation
   for (const p of g.players) {
     const old = positions.value[p.id], steps = g.dice[0] + g.dice[1]
@@ -77,7 +79,7 @@ function arrow(event: KeyboardEvent, id: number) {
 }
 </script>
 <template>
-  <div ref="board" class="estate-board" aria-label="环城商业街棋盘">
+  <div ref="board" class="estate-board" :class="{ 'estate-six': view.game.capacity > 4 }" aria-label="环城商业街棋盘">
     <button v-for="t in view.tiles" :key="t.id" class="estate-cell" :class="[{ selected: selected === t.id, mortgaged: view.game.properties[t.id].mortgaged, 'estate-landing': view.game.phase !== 'lobby' && view.game.phase !== 'finished' && view.game.players[view.game.current]?.position === t.id }, `estate-group-${t.group}`]"
       :style="place(t.id)" :data-tile="t.id" :aria-pressed="selected === t.id"
       :aria-label="`${t.id}号 ${t.name}${t.price ? `，价格${t.price}，租金${view.rents[t.id]}` : ''}，${view.game.properties[t.id].owner ? view.game.players.find(p => p.id === view.game.properties[t.id].owner)?.name + '拥有' : '银行或公共区域'}${view.game.properties[t.id].mortgaged ? '，已抵押' : ''}${occupants(t.id)}`"

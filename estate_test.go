@@ -73,7 +73,7 @@ func TestEstateUIFixtures(t *testing.T) {
 		t.Fatal("not a fixture database")
 	}
 	ids := map[string]int64{}
-	for _, scenario := range []string{"redeem110", "redeem220", "debt", "crowded"} {
+	for _, scenario := range []string{"redeem110", "redeem220", "debt", "crowded", "chance"} {
 		tx, err := db.Begin()
 		if err != nil {
 			t.Fatal(err)
@@ -116,6 +116,9 @@ func TestEstateUIFixtures(t *testing.T) {
 			}
 			g.Properties[1] = estateProperty{Owner: 2, Level: 3}
 			g.Properties[3] = estateProperty{Owner: 2, Level: 1}
+		} else if scenario == "chance" {
+			g.Deck = []int{0}
+			g.roll([2]int{1, 1}, now+2000)
 		} else if scenario == "debt" {
 			g.Players[0].Cash = 10
 			for _, tile := range []int{1, 3, 5, 8, 16} {
@@ -241,6 +244,28 @@ func TestEstateCardsCheckAndLap(t *testing.T) {
 		g.draw(1000)
 		if g.LastCard != estateCards[card] {
 			t.Fatal("card identity")
+		}
+		if g.Phase != "chance_draw" || g.Players[0].Cash != 2000 || g.Players[0].Position != 20 {
+			t.Fatal("card must wait for the presentation before changing assets or location")
+		}
+		if g.Deadline-g.ChanceRevealAt != 6000 || g.ChanceRevealAt-g.ChanceStartAt != 2400 {
+			t.Fatal("draw must reserve reel time and six seconds of reading time")
+		}
+		if g.expire(g.Deadline-1) || g.Current != 0 {
+			t.Fatal("draw advanced before the reading time elapsed")
+		}
+		if err := g.action(1, "roll", 0, g.ChanceRevealAt); err == nil {
+			t.Fatal("draw allowed a second roll")
+		}
+		// A stored/reloaded game retains exactly the original draw and deadline.
+		raw, _ := json.Marshal(g)
+		var restored estateGame
+		if err := json.Unmarshal(raw, &restored); err != nil {
+			t.Fatal(err)
+		}
+		g = restored
+		if !g.expire(g.Deadline) || g.DeckCursor != 1 || g.Current != 0 {
+			t.Fatal("persisted draw did not resolve once for the original player")
 		}
 		if card == 8 && (g.Players[0].Position != 8 || g.Players[0].Cash != 2000 || g.Phase != "purchase_decision") {
 			t.Fatal("station movement")
@@ -413,6 +438,7 @@ func TestEstateConcurrentCommandsAndPersistentTimeout(t *testing.T) {
 	tx, _ = f.app.store.Begin()
 	g, _ = loadEstate(tx, g.ID)
 	g.Phase = "purchase_decision"
+	g.Ruleset = "estate-v1"
 	g.Deadline = 1000
 	if err = saveEstate(tx, &g); err != nil {
 		t.Fatal(err)

@@ -346,8 +346,39 @@ app.whenReady().then(async () => {
     updateInterval = setInterval(() => { void updater.check() }, 6 * 60 * 60 * 1000)
   }
   win.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      const target = new URL(url)
+      if (target.origin === selectedOrigin && target.pathname === '/' && target.searchParams.get('brawlMini') === '1' && /^#brawl=\d+$/.test(target.hash)) {
+        return { action: 'allow', overrideBrowserWindowOptions: {
+          width: 480, height: 200, useContentSize: true, minWidth: 240, minHeight: 100, autoHideMenuBar: true,
+          frame: true, titleBarStyle: 'default', titleBarOverlay: false,
+          webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, preload: '', partition: 'persist:linchat' },
+        } }
+      }
+      if (target.origin === selectedOrigin && target.searchParams.get('estateBoard') === '1' && /^#estate=\d+$/.test(target.hash)) {
+        return { action: 'allow', overrideBrowserWindowOptions: {
+          width: 820, height: 860, minWidth: 440, minHeight: 480, autoHideMenuBar: true,
+          frame: true, titleBarStyle: 'default', titleBarOverlay: false,
+          webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, preload: '', partition: 'persist:linchat' },
+        } }
+      }
+    } catch {}
     try { if (['https:', 'http:'].includes(new URL(url).protocol)) void shell.openExternal(url) } catch {}
     return { action: 'deny' }
+  })
+  win.webContents.on('did-create-window', (child, details) => {
+    // Content minimum includes only the arena. Derive native frame dimensions
+    // instead of assuming the Windows title bar height at a particular DPI.
+    if (new URL(details.url).searchParams.get('brawlMini') === '1') {
+      const [outerW, outerH] = child.getSize(), [innerW, innerH] = child.getContentSize()
+      child.setMinimumSize(240 + outerW - innerW, 100 + outerH - innerH)
+      child.setAspectRatio(12 / 5)
+    }
+    child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    child.webContents.on('will-navigate', (event, url) => {
+      try { if (new URL(url).origin !== selectedOrigin) event.preventDefault() } catch { event.preventDefault() }
+    })
+    child.webContents.on('will-attach-webview', event => event.preventDefault())
   })
   win.webContents.on('will-navigate', (event, url) => {
     try {

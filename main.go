@@ -27,7 +27,7 @@ import (
 //go:embed all:web/dist
 var assets embed.FS
 
-const serverVersion = "1.2.16"
+const serverVersion = "1.2.17"
 
 type config struct {
 	Addr, DataDir, PublicURL, Name string
@@ -49,6 +49,7 @@ type app struct {
 	gameCancel  context.CancelFunc
 	gameWG      sync.WaitGroup
 	gameKey     []byte
+	brawls      *brawlService
 }
 
 func env(key, fallback string) string {
@@ -174,6 +175,7 @@ func newApp(c config) (*app, error) {
 	}
 	a.resumeGames()
 	a.resumeEstate()
+	a.initBrawls()
 	return a, nil
 }
 
@@ -207,6 +209,7 @@ func (a *app) handler() http.Handler {
 	m.Handle("GET /api/ws", a.auth(a.websocket))
 	a.registerGames(m)
 	a.registerEstate(m)
+	a.registerBrawl(m)
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, 404, "接口不存在") })
 	staticFS, _ := fs.Sub(assets, "web/dist")
 	static := http.FileServer(http.FS(staticFS))

@@ -1,4 +1,4 @@
-.estate-shell { min-width: 0; min-height: 0; overflow: auto; background: var(--bg); color: var(--text); font-variant-numeric: tabular-nums; }
+.estate-shell { container: estate-view / inline-size; min-width: 0; min-height: 0; overflow: auto; background: var(--bg); color: var(--text); font-variant-numeric: tabular-nums; }
 .estate-shell button:focus-visible, .estate-shell summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .estate-shell h1 { font-size: 23px; font-weight: 600; letter-spacing: -.4px; overflow-wrap: anywhere; }
 .estate-shell h1 span { font-size: 15px; font-weight: 400; color: var(--muted); }
@@ -43,6 +43,8 @@
 .estate-token-1 { --pawn-bg: #c2410c; --pawn-ink: #ffffff; }
 .estate-token-2 { --pawn-bg: #7c3aed; --pawn-ink: #ffffff; }
 .estate-token-3 { --pawn-bg: #15803d; --pawn-ink: #ffffff; }
+.estate-token-4 { --pawn-bg: #b91c1c; --pawn-ink: #ffffff; }
+.estate-token-5 { --pawn-bg: #0e7490; --pawn-ink: #ffffff; }
 .estate-token-picker { border: 0; padding: 0; margin: 24px 0; display: flex; gap: 10px; flex-wrap: wrap; }
 .estate-token-picker legend { margin-bottom: 10px; }
 .estate-token-picker button { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; }
@@ -113,6 +115,24 @@
 .estate-action > small, .estate-action-heading > span { color: var(--muted); font-size: 11px; }
 .estate-action button { display: flex; justify-content: center; width: 100%; margin: 8px 0; }
 .estate-action .estate-roll { margin: 14px 0; min-height: 46px; }
+.estate-chance h3 { font-size: 17px; line-height: 1.4; }
+.estate-chance .estate-chance-player { color: var(--muted); margin: 6px 0 16px; overflow-wrap: anywhere; }
+.estate-chance-window { height: 104px; overflow: hidden; border: 1px solid var(--selected-line); border-radius: 8px; background: var(--bg); color: var(--text); position: relative; }
+.estate-chance-window::after { content: ""; position: absolute; inset: 26px 0; border-top: 1px solid var(--selected-line); border-bottom: 1px solid var(--selected-line); pointer-events: none; }
+.estate-chance-strip { padding-top: 26px; transform: translateY(var(--reel-stop)); }
+.estate-chance-strip > div { height: 52px; display: flex; align-items: center; justify-content: center; font-size: 21px; font-weight: 600; }
+.estate-chance-strip.spinning { animation: estate-chance-spin 2400ms cubic-bezier(.12,.6,.15,1) both; animation-delay: var(--reel-delay); }
+.estate-chance-wait { height: 100%; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.estate-chance-result { min-height: 84px; padding-top: 16px; overflow-wrap: anywhere; }
+.estate-chance-result strong { font-size: 18px; }
+.estate-chance .estate-chance-result p { font-size: 14px; line-height: 1.7; }
+.estate-chance .estate-chance-timing { color: var(--muted); font-size: 11px; margin: 12px 0 0; }
+@keyframes estate-chance-spin { from { transform: translateY(0); } to { transform: translateY(var(--reel-stop)); } }
+@media (prefers-reduced-motion: reduce) {
+  .estate-chance-strip.spinning { animation: none; transform: none; }
+  .estate-chance[data-stage="spinning"] .estate-chance-strip { visibility: hidden; }
+  .estate-chance[data-stage="spinning"] .estate-chance-window::before { content: "正在抽取机会事件"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+}
 .estate-social { display: flex; flex-direction: column; min-height: 160px; flex: 1; border-top: 1px solid var(--line); }
 .estate-social-tabs { display: flex; gap: 20px; padding: 12px 0; flex-shrink: 0; }
 .estate-social-tabs button { color: var(--muted); padding: 5px 0; }
@@ -135,8 +155,8 @@
 .estate-results th, .estate-results td { padding: 14px 12px; border-bottom: 1px solid var(--line); }
 .estate-results tr > :first-child { text-align: left; }
 .estate-mode-link { margin: 0 20px 16px; padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: 7px; text-align: left; }
-@media (min-width: 1450px) { .estate-game-layout { grid-template-columns: 184px minmax(0, 1fr) 300px; gap: 24px; padding: 24px; } .estate-cell strong { font-size: 13px; } }
-@media (max-width: 1199px) {
+@container estate-view (min-width: 1450px) { .estate-game-layout { grid-template-columns: 184px minmax(0, 1fr) 300px; gap: 24px; padding: 24px; } .estate-cell strong { font-size: 13px; } }
+@container estate-view (max-width: 1199px) {
   .estate-game-layout { grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; padding: 16px; }
   .estate-players { grid-column: 1 / -1; max-height: none; display: flex; gap: 12px; align-items: start; }
   .estate-players h2 { display: none; }
@@ -148,7 +168,7 @@
   .estate-right { height: calc(100dvh - 254px); }
   .estate-board { width: min(100%, calc(100dvh - 260px)); }
 }
-@media (max-width: 959px) {
+@container estate-view (max-width: 959px) {
   .estate-game-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .estate-board { width: min(100%, 580px); }
   .estate-right { height: auto; min-height: 0; }
@@ -166,6 +186,8 @@
 @media (max-width: 600px) {
   .workspace.entertainment-workspace:has(.estate-shell) { grid-template-columns: 1fr; }
   .workspace.entertainment-workspace:has(.estate-shell) > .rail { display: none; }
+}
+@container estate-view (max-width: 600px) {
   .estate-shell h1 { font-size: 20px; }
   .estate-shell h1 span { font-size: 13px; }
   .estate-game-layout { padding: 12px; }
@@ -211,6 +233,8 @@
 .estate-owner-1 { background: #c2410c; }
 .estate-owner-2 { background: #7c3aed; }
 .estate-owner-3 { background: #15803d; }
+.estate-owner-4 { background: #b91c1c; }
+.estate-owner-5 { background: #0e7490; }
 .estate-cell.estate-landing { border: 2px dashed var(--accent-text); }
 .estate-cell.selected { outline-style: solid; }
 .estate-map-help { font-size: 11px; color: var(--muted); margin: 0 4px 8px; }
@@ -219,7 +243,45 @@
 .estate-player-inspect[aria-pressed="true"] { color: var(--accent-text); }
 .estate-turn-label { color: var(--accent-text); font-weight: 600; }
 .estate-right { position: sticky; top: 12px; }
-@media (max-width: 959px) {
+.estate-check-label { display: flex !important; flex-direction: row !important; align-items: center; gap: 8px; }
+.estate-shell .estate-check-label input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
+.estate-social-actions { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+.estate-social-actions:empty { display: none; }
+.estate-trade-form { display: grid; gap: 10px; }
+.estate-trade-form fieldset { margin: 0; border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.estate-trade-form legend { font-size: 12px; }
+.estate-replay { border-top: 1px solid var(--line); padding: 20px; }
+.estate-replay h2 { margin: 18px 0 8px; }
+.estate-replay-controls { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; margin: 16px 0; }
+.estate-replay-controls label { flex: 1; min-width: 180px; }
+.estate-replay-balances { display: flex; gap: 12px; flex-wrap: wrap; margin: 12px 0; }
+.estate-replay-state { padding: 10px; background: var(--warning-bg); color: var(--warning); }
+.estate-records { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
+.estate-bank { border-top: 1px solid var(--line); padding: 20px; }
+.estate-bank h2 { margin: 18px 0 8px; }
+.estate-bank h3 { margin: 16px 0 10px; }
+.estate-bank p { margin: 8px 0; line-height: 1.8; }
+.estate-bank-loan, .estate-bank-assets, .estate-bank-ledger { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 12px; }
+.estate-bank-form { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; max-width: 700px; }
+.estate-bank-form label { min-width: 150px; }
+.estate-bank-form p { flex-basis: 100%; }
+.estate-bank-assets article { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.estate-bank-assets h4 { margin: 0; font-weight: 600; }
+.estate-bank-ledger ol { padding: 0; list-style: none; max-height: 300px; overflow-y: auto; }
+.estate-bank-ledger li { display: flex; flex-wrap: wrap; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.estate-bank-ledger li > span { flex: 1; min-width: 200px; }
+.estate-bank-ledger li > small { color: var(--muted); }
+.estate-bank-recovery { position: sticky; top: 8px; z-index: 8; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--danger-line); border-radius: 7px; }
+.estate-bank-recovery span { min-width: 0; overflow-wrap: anywhere; }
+.estate-bank-recovery button { flex-shrink: 0; }
+.estate-room-list > .text-button { margin-right: 14px; }
+.estate-players:has(li:nth-child(5)) ol { flex-wrap: wrap; }
+.estate-players:has(li:nth-child(5)) li { min-width: 100px; }
+/* Six-player docks use two rows, never stack over landlord/rent text. */
+.estate-board.estate-six { min-width: 784px; }
+.estate-six .estate-cell { grid-template-rows: minmax(0, 1fr) 34px; }
+.estate-six .estate-cell-pawns { grid-template-columns: repeat(3, 16px); grid-template-rows: repeat(2, 16px); height: 34px; }
+@container estate-view (max-width: 959px) {
   .estate-right { display: contents; }
   .estate-action { grid-row: 2; position: sticky; top: 0; z-index: 6; max-height: min(310px, 42dvh); }
   .estate-map-area { grid-row: 3; }
@@ -227,3 +289,103 @@
   .estate-social { grid-row: 5; }
   .estate-board-center { justify-content: safe center; }
 }
+@container estate-view (max-width: 1199px) {
+  .estate-players:has(li:nth-child(5)) ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .estate-players:has(li:nth-child(5)) li { min-width: 0; }
+}
+
+/* The play table keeps one design coordinate system at every zoom level.
+   Native-sized controls remain outside it so fit can always be reset. */
+.estate-scale { min-width: 0; }
+.estate-scale-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 20px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.estate-scale-tools select { width: auto; padding: 7px 10px; }
+.estate-scale-tools output { min-width: 4ch; color: var(--muted); }
+.estate-scale-tools .secondary { min-width: 40px; }
+.estate-scale-viewport { overflow: auto; overscroll-behavior: contain; position: relative; }
+.estate-scale-space { position: relative; margin-inline: auto; }
+.estate-scale-stage { position: absolute; left: 0; top: 0; transform-origin: top left; container: estate-view / inline-size; }
+.estate-scale-stage .estate-board { width: 784px; min-width: 784px; }
+.estate-scale-stage .estate-right { height: 840px; position: static; }
+.estate-scale-stage .estate-players { max-height: 840px; }
+.estate-scale-stage .estate-action { max-height: 420px; }
+.workspace.entertainment-workspace:has(.estate-scale.is-focused) { grid-template-columns: minmax(0, 1fr); }
+.workspace:has(.estate-scale.is-focused) > .rail { display: none; }
+.estate-shell:has(.estate-scale.is-focused) > .estate-header,
+.estate-shell:has(.estate-scale.is-focused) > .estate-rules,
+.estate-shell:has(.estate-scale.is-focused) > .estate-replay,
+.estate-shell:has(.estate-scale.is-focused) > .estate-bank { display: none; }
+.estate-scale-tools small { color: var(--muted); }
+.estate-scale.is-focused .estate-game-layout { grid-template-columns: minmax(0, 1fr); padding: 12px 16px; gap: 12px; }
+.estate-scale.is-focused .estate-players,
+.estate-scale.is-focused .estate-social,
+.estate-scale.is-focused .estate-drawer-toggle { display: none; }
+.estate-scale.is-focused .estate-right { display: contents; }
+.estate-scale.is-focused .estate-action { grid-row: 1; position: static; max-height: 220px; font-size: 14px; }
+.estate-scale.is-focused .estate-action-heading { display: flex; align-items: center; }
+.estate-scale.is-focused .estate-action .estate-roll { width: auto; }
+.estate-scale.is-focused .estate-map-area { grid-row: 1; }
+.estate-scale.is-focused .estate-cell-info strong { font-size: 14px; }
+.estate-scale.is-focused .estate-cell-info > small,
+.estate-scale.is-focused .estate-cell-meta,
+.estate-scale.is-focused .estate-cell-owner { font-size: 12px; }
+.estate-scale.is-focused .estate-board-center { padding: 16px; }
+.estate-scale.is-focused .estate-dice .dice-object { width: 80px; height: 80px; }
+
+/* Actions occupy the board's unused interior, never a second row above it.
+   The centre owns scrolling; tiles and pawn docks retain their full geometry. */
+.estate-scale-stage .estate-board-center { justify-content: flex-start; overscroll-behavior: contain; }
+.estate-board-actions { width: 100%; flex-shrink: 0; text-align: left; margin-bottom: 16px; }
+.estate-scale-stage .estate-board-actions .estate-action { position: static; max-height: none; overflow: visible; margin: 0; padding: 12px; }
+.estate-board-actions .estate-action-heading { gap: 12px; }
+.estate-board-actions .estate-action-heading h2 { font-size: 18px; }
+.estate-scale-stage .estate-board-actions .estate-roll { width: auto; margin: 8px 0; }
+.estate-board-actions .estate-social-actions { margin-top: 8px; padding-top: 8px; }
+.estate-scale-stage .estate-board-center > .estate-detail { flex-shrink: 0; }
+.estate-scale-stage .estate-board-center { overflow: hidden; min-height: 0; }
+.estate-center { width: 100%; height: 100%; min-height: 0; display: flex; flex-direction: column; text-align: left; }
+.estate-center-tabs { display: flex; gap: 16px; align-items: center; flex-shrink: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.estate-center-tabs button { min-height: 36px; font-size: 14px; color: var(--muted); }
+.estate-center-tabs button[aria-pressed="true"] { color: var(--accent-text); text-decoration: underline; text-underline-offset: 6px; }
+.estate-center-tabs button:last-child { margin-left: auto; }
+.estate-center-inline { position: relative; flex: 1; min-height: 0; overflow: clip; }
+.estate-center-content { width: 100%; }
+.estate-center-content.needs-expansion { visibility: hidden; }
+.estate-center-details { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.estate-center-overflow { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+.estate-center-dialog { margin: auto; width: min(680px, calc(100vw - 32px)); max-height: 85dvh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; padding: 20px; background: var(--bg); color: var(--text); }
+.estate-center-dialog::backdrop { background: rgb(0 0 0 / 60%); }
+.estate-center-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.estate-board-only > .estate-header, .estate-board-only > .estate-rules, .estate-board-only > .estate-results, .estate-board-only > .estate-bank, .estate-board-only > .estate-replay { display: none; }
+.estate-board-only .estate-scale.is-focused .estate-game-layout { padding: 0; gap: 0; }
+.estate-board-only .estate-map-help, .estate-board-only .estate-recent, .estate-board-only .estate-map-list { display: none; }
+.estate-board-only .estate-board-scroll { padding: 0; overflow: visible; }
+.estate-font-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; flex-shrink: 0; color: var(--muted); font-size: calc(14px / var(--estate-render-scale, 1)); }
+.estate-font-tools .secondary { padding: 4px 10px; min-height: 32px; font-size: inherit; }
+.estate-font-tools output { min-width: 4ch; text-align: center; }
+/* Keep central text readable in screen pixels even when the square is scaled.
+   Property tiles keep their geometry and use a separate, fixed label size. */
+.estate-board-only .estate-center-content,
+.estate-board-only .estate-center-overflow { font-size: calc(14px * var(--estate-type-scale, 1.2) / var(--estate-render-scale, 1)); line-height: 1.65; }
+.estate-board-only .estate-center-content .estate-action { font-size: inherit; }
+.estate-board-only .estate-center-content :is(p, small, label, input, select, textarea, button, dt),
+.estate-board-only .estate-center-overflow :is(p, button) { font-size: inherit; line-height: inherit; }
+.estate-board-only .estate-center-content .estate-action-heading > span,
+.estate-board-only .estate-center-content .estate-viewing-label { font-size: inherit; }
+.estate-board-only .estate-center-content h2 { font-size: calc(20px * var(--estate-type-scale, 1.2) / var(--estate-render-scale, 1)); line-height: 1.4; }
+.estate-board-only .estate-center-content h3,
+.estate-board-only .estate-center-content dd { font-size: calc(18px * var(--estate-type-scale, 1.2) / var(--estate-render-scale, 1)); line-height: 1.5; }
+.estate-board-only .estate-center-dialog { --estate-render-scale: 1; }
+/* Small independent windows trade secondary numbering for readable labels.
+   Keep all names, prices and ownership; accessible labels retain tile IDs. */
+.estate-board-only .is-small-board .estate-cell-meta { display: none; }
+.estate-board-only .is-small-board .estate-cell { grid-template-rows: minmax(0, 1fr) 18px; }
+.estate-board-only .is-small-board .estate-cell-info { gap: 1px; }
+.estate-board-only .is-small-board .estate-cell-info strong { font-size: calc(11px / var(--estate-render-scale)); line-height: 1.15; }
+.estate-board-only .is-small-board .estate-cell-info > small { font-size: calc(10px / var(--estate-render-scale)); line-height: 1.1; }
+.estate-board-only .is-small-board .estate-cell-owner { font-size: calc(9px / var(--estate-render-scale)); line-height: 1.1; padding-block: 0; }
+.estate-board-only .is-small-board .estate-cell-pawns { grid-template-columns: repeat(6, 14px); grid-template-rows: 16px; height: 18px; }
+.estate-board-only .is-small-board .estate-cell-pawns .estate-token { width: 14px; height: 14px; }
+.estate-board-only .is-small-board .estate-center-tabs { gap: 12px; padding-bottom: 6px; margin-bottom: 8px; }
+.estate-board-only .is-small-board .estate-center-tabs button { font-size: calc(12px / var(--estate-render-scale)); }
+.estate-board-only .is-small-board .estate-font-tools { gap: 8px; margin-bottom: 8px; }
+.estate-board-only .is-small-board .estate-board-actions .estate-action { padding: 8px; }

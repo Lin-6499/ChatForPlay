@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from './Icon.vue'
 import Entertainment from './Entertainment.vue'
 import Estate from './Estate.vue'
+import Brawl from './Brawl.vue'
 import AppearanceSettings from './AppearanceSettings.vue'
 import { editMentions, mentionQuery, prepareText, messageParts, type Mention, type DraftMention } from './mentions'
 import { captureReadingPosition, readingPositionStore, restoreReadingPosition, type ReadingPosition } from './reading-position'
@@ -33,9 +34,12 @@ const uploadRetry = ref<{ file: File; cid: number; clientID: string } | null>(nu
 const messageList = ref<HTMLElement>(), messageContent = ref<HTMLElement>(), composer = ref<HTMLTextAreaElement>(), fileInput = ref<HTMLInputElement>()
 const connectionURL = ref(''), connectionLabel = ref(''), recentServers = ref<{ name: string; url: string }[]>([])
 const dragging = ref(false)
-const entertainment = ref(/^#(?:entertainment|campaign=\d+|estate(?:=\d+)?)$/.test(location.hash)), gameRevision = ref(0)
+const entertainment = ref(/^#(?:entertainment|campaign=\d+|estate(?:=\d+)?|brawl(?:=\d+)?)$/.test(location.hash)), gameRevision = ref(0)
 const estateMode = ref(/^#estate/.test(location.hash))
-function openEstate() { estateMode.value = true; window.history.replaceState(null, '', '#estate') }
+const brawlMode = ref(/^#brawl/.test(location.hash))
+const brawlMini = new URLSearchParams(location.search).get('brawlMini') === '1' && /^#brawl=\d+$/.test(location.hash)
+function openEstate() { brawlMode.value = false; estateMode.value = true; window.history.replaceState(null, '', '#estate') }
+function openBrawl() { estateMode.value = false; brawlMode.value = true; window.history.replaceState(null, '', '#brawl') }
 const draftMentions = ref<DraftMention[]>([]), mentionSearch = ref<ReturnType<typeof mentionQuery>>(null)
 const mentionIndex = ref(0), composing = ref(false), membersReady = ref(false)
 const canMention = computed(() => current.value?.kind === 'group' || current.value?.kind === 'lobby')
@@ -324,6 +328,7 @@ async function markRead() {
 }
 async function enterApp() {
   me.value = await api<User>('/me')
+  if (brawlMini) return
   profile.value = { nickname: me.value.nickname, old_password: '', new_password: '' }
   try { pending.value = JSON.parse(localGet(pendingKey()) || '[]') } catch { pending.value = [] }
   await Promise.all([refreshPeople(), refreshConversations()])
@@ -674,6 +679,7 @@ async function notifications() {
   notify(permission === 'granted' ? '已开启系统消息通知' : '可在浏览器网站设置中管理通知权限')
 }
 function onVisible() {
+  if (brawlMini) return
   if (document.hidden) saveReadingPosition()
   if (!document.hidden && me.value) void Promise.all([syncActive(), refreshConversations()]).catch(() => {})
 }
@@ -683,7 +689,7 @@ async function openCampaignChat(cid: number) {
   if (target) { entertainment.value = false; await nextTick(); await selectConversation(target) }
 }
 onMounted(async () => {
-  if (desktop?.getUpdateState) {
+  if (!brawlMini && desktop?.getUpdateState) {
     desktopUpdate.value = await desktop.getUpdateState().catch(() => null)
     offUpdate = desktop.onUpdateState?.(state => desktopUpdate.value = state)
   }
@@ -721,6 +727,8 @@ onBeforeUnmount(() => {
     <Icon name="download" :size="20" /><div><b>LinChat v{{ desktopUpdate.latestVersion }} {{ desktopUpdate.status === 'ready' ? '已就绪' : '可更新' }}</b><p>{{ updateDetail }}</p></div><button class="text-button" :disabled="updateBusy" @click="openDesktopUpdate">{{ updateAction }}</button><button class="icon-button" aria-label="暂时关闭更新提醒" @click="dismissedUpdate = desktopUpdate.latestVersion"><Icon name="close" :size="16" /></button>
   </aside>
   <div v-if="!ready" class="loading-screen"><img src="/favicon.svg" alt="" width="56" /><p>正在连接 LinChat…</p></div>
+  <Brawl v-else-if="brawlMini && me" :me="me" :api="api" @back="location.reload()" />
+  <div v-else-if="brawlMini" class="brawl-mini-access" role="status"><p>{{ error || '请先在主窗口登录。' }}</p><button class="text-button" @click="location.reload()">重新连接</button></div>
   <main v-else-if="!me" class="auth-page" :inert="modal ? true : undefined">
     <section class="auth-story">
       <a class="brand" href="/"><img src="/favicon.svg" alt="" /><span>LinChat<span class="brand-dot">.</span></span></a>
@@ -772,8 +780,9 @@ onBeforeUnmount(() => {
       </div>
     </nav>
      <KeepAlive>
-       <Entertainment v-if="entertainment && !estateMode" :key="`campaign-${me.id}`" :me="me" :people="people" :api="api" :revision="gameRevision" @estate="openEstate" @notify="notify" @chat="openCampaignChat" />
-       <Estate v-else-if="entertainment && estateMode" :key="`estate-${me.id}`" :me="me" :api="api" :revision="gameRevision" :connection="connection" @campaign="estateMode = false" @notify="notify" />
+        <Entertainment v-if="entertainment && !estateMode && !brawlMode" :key="`campaign-${me.id}`" :me="me" :people="people" :api="api" :revision="gameRevision" @estate="openEstate" @brawl="openBrawl" @notify="notify" @chat="openCampaignChat" />
+        <Estate v-else-if="entertainment && estateMode" :key="`estate-${me.id}`" :me="me" :api="api" :revision="gameRevision" :connection="connection" @campaign="estateMode = false" @notify="notify" />
+        <Brawl v-else-if="entertainment && brawlMode" :key="`brawl-${me.id}`" :me="me" :api="api" @back="brawlMode = false" />
      </KeepAlive>
      <template v-if="!entertainment">
      <aside class="conversation-panel">

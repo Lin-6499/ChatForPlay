@@ -48,18 +48,19 @@ func estateMap() []estateTile {
 }
 
 type estatePlayer struct {
-	ID         int64  `json:"id"`
-	Name       string `json:"name"`
-	Token      int    `json:"token"`
-	Ready      bool   `json:"ready"`
-	Cash       int    `json:"cash"`
-	Position   int    `json:"position"`
-	Bankrupt   bool   `json:"bankrupt"`
-	Checked    bool   `json:"checked"`
-	Coupon     bool   `json:"coupon"`
-	RentEarned int    `json:"rent_earned"`
-	MaxPayment int    `json:"max_payment"`
-	Turns      int    `json:"turns"`
+	ID         int64       `json:"id"`
+	Name       string      `json:"name"`
+	Token      int         `json:"token"`
+	Ready      bool        `json:"ready"`
+	Cash       int         `json:"cash"`
+	Position   int         `json:"position"`
+	Bankrupt   bool        `json:"bankrupt"`
+	Checked    bool        `json:"checked"`
+	Coupon     bool        `json:"coupon"`
+	RentEarned int         `json:"rent_earned"`
+	MaxPayment int         `json:"max_payment"`
+	Turns      int         `json:"turns"`
+	Loan       *estateLoan `json:"loan,omitempty"`
 }
 type estateProperty struct {
 	Owner     int64 `json:"owner"`
@@ -78,25 +79,34 @@ type estateEvent struct {
 	Text string `json:"text"`
 }
 type estateGame struct {
-	ID             int64            `json:"id"`
-	ConversationID int64            `json:"conversation_id"`
-	OwnerID        int64            `json:"owner_id"`
-	Title          string           `json:"title"`
-	Capacity       int              `json:"capacity"`
-	Ruleset        string           `json:"ruleset"`
-	Version        int64            `json:"version"`
-	Phase          string           `json:"phase"`
-	Round          int              `json:"round"`
-	Current        int              `json:"current"`
-	Deadline       int64            `json:"deadline"`
-	Players        []estatePlayer   `json:"players"`
-	Properties     []estateProperty `json:"properties"`
-	Dice           [2]int           `json:"dice"`
-	LastCard       string           `json:"last_card"`
-	Debt           int              `json:"debt"`
-	Creditor       int64            `json:"creditor"`
-	Upgraded       bool             `json:"upgraded"`
-	Events         []estateEvent    `json:"events"`
+	ID              int64             `json:"id"`
+	ConversationID  int64             `json:"conversation_id"`
+	OwnerID         int64             `json:"owner_id"`
+	Title           string            `json:"title"`
+	Capacity        int               `json:"capacity"`
+	Ruleset         string            `json:"ruleset"`
+	Version         int64             `json:"version"`
+	Phase           string            `json:"phase"`
+	Round           int               `json:"round"`
+	Current         int               `json:"current"`
+	Deadline        int64             `json:"deadline"`
+	Players         []estatePlayer    `json:"players"`
+	Properties      []estateProperty  `json:"properties"`
+	Dice            [2]int            `json:"dice"`
+	LastCard        string            `json:"last_card"`
+	ChanceStartAt   int64             `json:"chance_start_at,omitempty"`
+	ChanceRevealAt  int64             `json:"chance_reveal_at,omitempty"`
+	Debt            int               `json:"debt"`
+	Creditor        int64             `json:"creditor"`
+	Upgraded        bool              `json:"upgraded"`
+	Events          []estateEvent     `json:"events"`
+	AllowSpectators bool              `json:"allow_spectators"`
+	Spectators      []int64           `json:"spectators,omitempty"`
+	Trade           *estateTrade      `json:"trade,omitempty"`
+	TradeUsed       bool              `json:"trade_used"`
+	Auction         *estateAuction    `json:"auction,omitempty"`
+	BankLedger      []estateBankEntry `json:"bank_ledger"`
+	DebtKind        string            `json:"debt_kind,omitempty"`
 	// Stored in SQLite only. Public serialization uses an explicit sanitized copy.
 	Deck       []int `json:"deck,omitempty"`
 	DeckCursor int   `json:"deck_cursor,omitempty"`
@@ -159,22 +169,31 @@ func (g *estateGame) start(now int64) error {
 	}
 	estateShuffle(g.Deck)
 	g.log(now, "对局开始：12轮，起始现金2000。服务器已随机确定行动顺序。")
+	for _, p := range g.Players {
+		g.bankEntry(p.ID, "初始资金", 2000, 0, now)
+	}
 	g.begin(now)
 	return nil
 }
 func (g *estateGame) begin(now int64) {
+	g.TradeUsed = false
 	g.Upgraded = false
 	g.Debt = 0
 	g.Creditor = 0
 	g.LastCard = ""
+	g.ChanceStartAt = 0
+	g.ChanceRevealAt = 0
 	p := &g.Players[g.Current]
 	p.Turns++
-	if p.Checked {
-		g.phase("check_decision", now, 45)
-	} else {
-		g.phase("management", now, 45)
-	}
 	g.log(now, "第%d轮，轮到%s。", g.Round, p.Name)
+	g.DebtKind = ""
+	if balance := p.loanBalance(); balance > 0 && p.Turns >= p.Loan.DueTurn {
+		g.DebtKind = "loan"
+		g.log(now, "%s的贷款到期，应还%d；先处理贷款，再继续本回合。", p.Name, balance)
+		g.pay(balance, 0, now)
+		return
+	}
+	g.resumeTurnStart(now)
 }
 func (g *estateGame) end(now int64) {
 	alive := 0
@@ -190,6 +209,8 @@ func (g *estateGame) end(now int64) {
 	g.phase("end_turn", now, 2)
 }
 func (g *estateGame) finish(now int64) {
+	g.Trade = nil
+	g.Auction = nil
 	g.phase("finished", now, 0)
 	g.log(now, "本局结束，按净资产、现金和未抵押地产数结算。")
 }
@@ -252,6 +273,12 @@ func (g *estateGame) pay(amount int, creditor int64, now int64) {
 		return
 	}
 	p.spend(amount)
+	loanDue := g.DebtKind == "loan"
+	if loanDue {
+		g.repayLoan(p, amount, now)
+	} else if creditor == 0 {
+		g.bankEntry(p.ID, "税费或事件支出", -amount, 0, now)
+	}
 	if receiver := g.player(creditor); receiver != nil {
 		receiver.Cash += amount
 		receiver.RentEarned += amount
@@ -259,7 +286,12 @@ func (g *estateGame) pay(amount int, creditor int64, now int64) {
 	g.log(now, "%s支付%d。", p.Name, amount)
 	g.Debt = 0
 	g.Creditor = 0
-	g.end(now)
+	g.DebtKind = ""
+	if loanDue {
+		g.resumeTurnStart(now)
+	} else {
+		g.end(now)
+	}
 }
 func (g *estateGame) land(now int64) {
 	p := &g.Players[g.Current]
@@ -316,11 +348,31 @@ func (g *estateGame) draw(now int64) {
 	card := g.Deck[g.DeckCursor]
 	g.DeckCursor++
 	g.LastCard = estateCards[card]
+	// Match the board's 800ms dice reveal and 300ms per tile journey, then
+	// reserve a full six seconds to read the stopped reel. Persist these times
+	// so every participant, reconnect and server restart shares one draw.
+	g.ChanceStartAt = now + 800 + int64(g.Dice[0]+g.Dice[1])*300
+	g.ChanceRevealAt = g.ChanceStartAt + 2400
+	g.Phase = "chance_draw"
+	g.Deadline = g.ChanceRevealAt + 6000
+}
+
+func (g *estateGame) resolveCard(now int64) {
+	card := -1
+	for i, text := range estateCards {
+		if text == g.LastCard {
+			card = i
+			break
+		}
+	}
+	g.ChanceStartAt = 0
+	g.ChanceRevealAt = 0
 	g.log(now, "机会卡 · %s", g.LastCard)
 	p := &g.Players[g.Current]
 	switch card {
 	case 0, 1, 2, 3:
 		p.Cash += []int{150, 200, 80, 100}[card]
+		g.bankEntry(p.ID, "机会卡收入", []int{150, 200, 80, 100}[card], 0, now)
 	case 4, 5:
 		g.pay([]int{100, 150}[card-4], 0, now)
 		return
@@ -337,6 +389,7 @@ func (g *estateGame) draw(now int64) {
 		for i, pr := range g.Properties {
 			if pr.Owner == p.ID && !pr.Mortgaged && estateMap()[i].Kind == "property" {
 				p.Cash += 30
+				g.bankEntry(p.ID, "市场回暖", 30, 0, now)
 			}
 		}
 	case 8:
@@ -355,6 +408,7 @@ func (g *estateGame) draw(now int64) {
 	case 11:
 		if p.Coupon {
 			p.Cash += 80
+			g.bankEntry(p.ID, "重复免租券补偿", 80, 0, now)
 		} else {
 			p.Coupon = true
 		}
@@ -367,6 +421,7 @@ func (g *estateGame) roll(dice [2]int, now int64) {
 	next := p.Position + dice[0] + dice[1]
 	if next >= 24 {
 		p.Cash += 300
+		g.bankEntry(p.ID, "经过起点", 300, 0, now)
 		g.log(now, "%s经过起点，获得300。", p.Name)
 	}
 	p.Position = next % 24
@@ -389,6 +444,7 @@ func (g *estateGame) manage(action string, tile int, now int64) error {
 			return gameFail(409, "本回合已升级，或现金、等级、抵押状态不满足")
 		}
 		p.spend(t.Upgrade)
+		g.bankEntry(p.ID, "地产升级", -t.Upgrade, 0, now)
 		pr.Level++
 		g.Upgraded = true
 		g.log(now, "%s支付%d，将%s升级至%d级。", p.Name, t.Upgrade, t.Name, pr.Level)
@@ -398,6 +454,7 @@ func (g *estateGame) manage(action string, tile int, now int64) error {
 		}
 		pr.Level--
 		p.Cash += t.Upgrade / 2
+		g.bankEntry(p.ID, "拆建回收", t.Upgrade/2, 0, now)
 		g.log(now, "%s拆除%s一级建筑，收回%d。", p.Name, t.Name, t.Upgrade/2)
 	case "mortgage":
 		if pr.Level != 1 || pr.Mortgaged {
@@ -405,6 +462,7 @@ func (g *estateGame) manage(action string, tile int, now int64) error {
 		}
 		pr.Mortgaged = true
 		p.Cash += t.Price / 2
+		g.bankEntry(p.ID, "地产抵押", t.Price/2, 0, now)
 		g.log(now, "%s抵押%s，获得%d。", p.Name, t.Name, t.Price/2)
 	case "redeem":
 		cost := estateRedeemCost(t.Price)
@@ -413,6 +471,7 @@ func (g *estateGame) manage(action string, tile int, now int64) error {
 		}
 		pr.Mortgaged = false
 		p.spend(cost)
+		g.bankEntry(p.ID, "地产赎回", -cost, 0, now)
 		g.log(now, "%s赎回%s，支付%d。", p.Name, t.Name, cost)
 	default:
 		return gameFail(400, "未知资产操作")
@@ -447,7 +506,12 @@ func (g *estateGame) liquidate(now int64) {
 		if receiver := g.player(g.Creditor); receiver != nil {
 			receiver.Cash += p.Cash
 			receiver.RentEarned += p.Cash
+		} else if g.DebtKind == "loan" {
+			g.repayLoan(p, p.Cash, now)
+		} else {
+			g.bankEntry(p.ID, "破产清算付款", -p.Cash, 0, now)
 		}
+		g.writeOffLoan(p, now)
 		if p.Cash > p.MaxPayment {
 			p.MaxPayment = p.Cash
 		}
@@ -462,6 +526,7 @@ func (g *estateGame) liquidate(now int64) {
 		g.log(now, "%s破产，土地回收至银行，剩余债务注销。", p.Name)
 		g.Debt = 0
 		g.Creditor = 0
+		g.DebtKind = ""
 		g.end(now)
 	}
 }
@@ -492,10 +557,15 @@ func (g *estateGame) action(uid int64, action string, tile int, now int64) error
 				return gameFail(409, "地产已被购买")
 			}
 			p.spend(t.Price)
+			g.bankEntry(p.ID, "购买地产", -t.Price, 0, now)
 			g.Properties[t.ID] = estateProperty{Owner: p.ID, Level: 1}
 			g.log(now, "%s支付%d购买%s。", p.Name, t.Price, t.Name)
 		} else {
 			g.log(now, "%s放弃购买。", g.Players[g.Current].Name)
+			if g.socialRules() {
+				g.startAuction(now)
+				return nil
+			}
 		}
 		g.end(now)
 	case "market_buy", "market_leave":
@@ -508,6 +578,7 @@ func (g *estateGame) action(uid int64, action string, tile int, now int64) error
 				return gameFail(409, "现金不足或已持有免租券")
 			}
 			p.spend(100)
+			g.bankEntry(p.ID, "购买免租券", -100, 0, now)
 			p.Coupon = true
 			g.log(now, "%s支付100购买免租券。", p.Name)
 		}
@@ -522,6 +593,7 @@ func (g *estateGame) action(uid int64, action string, tile int, now int64) error
 				return gameFail(409, "现金不足")
 			}
 			p.spend(100)
+			g.bankEntry(p.ID, "解除检查", -100, 0, now)
 			p.Checked = false
 			g.log(now, "%s支付100解除检查。", p.Name)
 			g.Phase = "management"
@@ -544,12 +616,22 @@ func (g *estateGame) expire(now int64) bool {
 	if g.Deadline == 0 || now < g.Deadline {
 		return false
 	}
-	g.log(now, "操作时间到，执行默认处理。")
+	if g.Phase != "chance_draw" {
+		g.log(now, "操作时间到，执行默认处理。")
+	}
 	switch g.Phase {
 	case "management":
 		g.roll([2]int{estateRandom(6) + 1, estateRandom(6) + 1}, now)
 	case "purchase_decision", "market_decision":
-		g.end(now)
+		if g.Phase == "purchase_decision" && g.socialRules() {
+			g.startAuction(now)
+		} else {
+			g.end(now)
+		}
+	case "trade_decision":
+		g.closeTrade(now, "超时失效")
+	case "auction":
+		g.finishAuction(now)
 	case "check_decision":
 		g.Players[g.Current].Checked = false
 		g.end(now)
@@ -557,6 +639,8 @@ func (g *estateGame) expire(now int64) bool {
 		g.liquidate(now)
 	case "end_turn":
 		g.next(now)
+	case "chance_draw":
+		g.resolveCard(now)
 	default:
 		return false
 	}
@@ -575,6 +659,7 @@ type estateScore struct {
 	Bankrupt   bool   `json:"bankrupt"`
 	Turns      int    `json:"turns"`
 	Rank       int    `json:"rank"`
+	LoanDebt   int    `json:"loan_debt"`
 }
 
 type estateRentChange struct {
@@ -641,7 +726,8 @@ func (g *estateGame) scores() []estateScore {
 				}
 			}
 		}
-		s.Total = s.Cash + s.Land + s.Buildings + s.Equity
+		s.LoanDebt = p.loanBalance()
+		s.Total = s.Cash + s.Land + s.Buildings + s.Equity - s.LoanDebt
 		scores = append(scores, s)
 	}
 	sort.SliceStable(scores, func(i, j int) bool {

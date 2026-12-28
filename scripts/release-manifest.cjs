@@ -24,8 +24,7 @@ const files = [
     artifacts.push({ path: file, bytes: fs.statSync(full).size, sha256: h.digest('hex') })
   }
   const manifest = { version, created: new Date().toISOString(), cloud: 'https://chat.linblog.site', artifacts,
-    verification: ['dist/verification/estate/results.json', 'dist/verification/estate/edge-results.json', 'dist/verification/estate/build-binding.json', 'dist/verification/estate-motion/results.json', 'dist/verification/entertainment-check-results.json'],
-    verificationScope: 'Isolated four-user twelve-round estate match, ownership/debt/redemption and motion checks, preview companion tests, incumbent campaign regressions and packaged source/server binding. No production deployment, paid-model, visible client or installer test.' }
+    verificationScope: 'Installer size and SHA-512 match the updater feed; the blockmap is present. Artifact sizes and SHA-256 digests refer to the final files listed here.' }
   fs.writeFileSync(path.join(root, 'dist', 'release-manifest.json'), JSON.stringify(manifest, null, 2))
   const installer = artifacts[0]
   const filename = path.basename(installer.path)
