@@ -8,12 +8,13 @@ import { brawlPhases } from './brawl-types'
 import './brawl.css'
 
 const props = defineProps<{ me: GameUser; api: GameAPI }>()
-const emit = defineEmits<{ back: [] }>()
+const emit = defineEmits<{ back: []; expired: []; switchAccount: [] }>()
 const mini = new URLSearchParams(location.search).get('brawlMini') === '1'
 const rooms = ref<BrawlSummary[]>([]), room = ref<BrawlRoom | null>(null), loading = ref(true), busy = ref(false), error = ref('')
 const name = ref(`${props.me.nickname}的擂台`.slice(0, 40)), connected = ref(false), connectionID = ref(''), fatal = ref(false)
 const roomID = ref(Number(location.hash.match(/^#brawl=(\d+)$/)?.[1]) || 0)
 const active = ref(true)
+const forbidden = ref(false)
 const myPlayer = computed(() => room.value?.players.find(p => p.id === props.me.id))
 const controlling = computed(() => !!connectionID.value && myPlayer.value?.controller === connectionID.value)
 const owner = computed(() => room.value?.owner_id === props.me.id)
@@ -49,7 +50,10 @@ async function reconnect() {
   } catch (e) {
     if (generation !== current || disposed || !active.value) return
     error.value = explain(e)
-    if ([401, 403, 404].includes((e as { status?: number }).status || 0)) fatal.value = true
+    const status = (e as { status?: number }).status
+    if (mini && status === 401) { disconnect(); emit('expired'); return }
+    forbidden.value = status === 403
+    if ([401, 403, 404].includes(status || 0)) fatal.value = true
     else retry = setTimeout(() => void reconnect(), Math.min(5000, 700 * 2 ** Math.min(attempts++, 3)))
   } finally { loading.value = false }
 }
@@ -103,10 +107,17 @@ function list() {
 function leave() {
   void run(async () => { await props.api(route('/actions'), 'POST', { action: 'leave' }); list() })
 }
-function popout() {
+async function popout() {
   send('release')
+  error.value = ''
+  if (window.linchatDesktop?.openBrawlMini) {
+    try { await window.linchatDesktop.openBrawlMini(roomID.value, props.me.id) }
+    catch { error.value = '未能打开迷你窗口，请回到当前房间后重试。' }
+    return
+  }
   const url = new URL(location.href)
   url.searchParams.set('brawlMini', '1')
+  url.searchParams.set('brawlPlayer', String(props.me.id))
   url.hash = `brawl=${roomID.value}`
   const popup = window.open(url.href, `linchat-brawl-${roomID.value}`, 'popup,width=480,height=200,resizable=yes,scrollbars=no')
   if (popup) popup.opener = null
@@ -135,7 +146,7 @@ onBeforeUnmount(() => { disposed = true; disconnect(); clearInterval(listTimer) 
       <div><button class="text-button" @click="back"><Icon name="arrow" :size="15" />娱乐模式</button><h1>火柴人大乱斗</h1><p>2–4 人在线 · 横向平台对战</p></div>
       <div v-if="room" class="brawl-header-actions"><button class="game-button" @click="popout">迷你独立窗口</button><button class="text-button" :disabled="busy" @click="leave">离开房间</button></div>
     </header>
-    <div v-if="error && (!mini || fatal)" class="brawl-error error" role="alert">{{ error }}<button v-if="roomID" class="text-button" @click="fatal && !mini ? list() : reconnect()">{{ fatal && !mini ? '返回房间列表' : '重新连接' }}</button><button v-else class="text-button" @click="refreshList">重新加载</button></div>
+    <div v-if="error && (!mini || fatal || !room)" class="brawl-error error" role="alert">{{ error }}<button v-if="roomID" class="text-button" @click="fatal && !mini ? list() : reconnect()">{{ fatal && !mini ? '返回房间列表' : '重新连接' }}</button><button v-else class="text-button" @click="refreshList">重新加载</button><button v-if="mini && forbidden" class="text-button" @click="emit('switchAccount')">使用其他账号登录</button></div>
     <p v-if="loading && !room" class="brawl-loading" role="status">正在连接擂台…</p>
     <template v-else-if="room && !fatal">
       <div v-if="!mini" class="brawl-room-heading"><h2>{{ room.name }}</h2><span class="brawl-status" role="status"><i class="status-dot" :class="{ offline: !connected }"></i>{{ connected ? brawlPhases[room.phase] : '重新连接中' }} · 房间 {{ room.id }}</span></div>
@@ -176,6 +187,6 @@ onBeforeUnmount(() => { disposed = true; disconnect(); clearInterval(listTimer) 
         <p class="brawl-create-keys"><b>WASD / 方向键</b> 移动、跳跃、下平台或下蹲<br /><b>J</b> 攻击 · <b>K</b> 格挡 · 支持 240×100 迷你窗口</p>
       </form>
     </div>
-    <p v-else-if="mini && !loading" class="brawl-loading">请在主窗口加入房间，再打开迷你窗口。</p>
+    <p v-else-if="mini && !loading && !error" class="brawl-loading">请在主窗口加入房间，再打开迷你窗口。</p>
   </section>
 </template>

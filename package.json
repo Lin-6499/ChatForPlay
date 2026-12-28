@@ -1,6 +1,6 @@
 {
   "name": "linchat-desktop",
-  "version": "1.2.17",
+  "version": "1.2.18",
   "description": "LinChat — 云端与 Radmin 虚拟局域网兼容的多人实时通讯",
   "author": "LinChat",
   "private": true,
@@ -23,6 +23,7 @@
     "test:estate-social": "node scripts/estate-social-check.cjs",
     "test:estate-bank": "node scripts/estate-bank-check.cjs",
     "test:brawl": "node scripts/brawl-check.cjs",
+    "test:brawl-mini-auth": "node scripts/brawl-mini-auth-check.cjs",
     "test:dice": "node scripts/dice-check.cjs",
     "test:streaming": "node --test scripts/model-stream.test.cjs && node scripts/streaming-check.cjs",
     "test:realtime": "node scripts/realtime-check.cjs",

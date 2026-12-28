@@ -14,6 +14,7 @@ interface DesktopUpdateState {
 interface Window {
   linchatDesktop?: {
     isDesktop: true
+    openBrawlMini?(room: number, player: number): Promise<void>
     openConnections(): Promise<void>
     notify(title: string, body: string): Promise<void>
     getUpdateState?(): Promise<DesktopUpdateState>

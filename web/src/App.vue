@@ -4,6 +4,7 @@ import Icon from './Icon.vue'
 import Entertainment from './Entertainment.vue'
 import Estate from './Estate.vue'
 import Brawl from './Brawl.vue'
+import BrawlMiniEntry from './BrawlMiniEntry.vue'
 import AppearanceSettings from './AppearanceSettings.vue'
 import { editMentions, mentionQuery, prepareText, messageParts, type Mention, type DraftMention } from './mentions'
 import { captureReadingPosition, readingPositionStore, restoreReadingPosition, type ReadingPosition } from './reading-position'
@@ -328,7 +329,6 @@ async function markRead() {
 }
 async function enterApp() {
   me.value = await api<User>('/me')
-  if (brawlMini) return
   profile.value = { nickname: me.value.nickname, old_password: '', new_password: '' }
   try { pending.value = JSON.parse(localGet(pendingKey()) || '[]') } catch { pending.value = [] }
   await Promise.all([refreshPeople(), refreshConversations()])
@@ -689,7 +689,8 @@ async function openCampaignChat(cid: number) {
   if (target) { entertainment.value = false; await nextTick(); await selectConversation(target) }
 }
 onMounted(async () => {
-  if (!brawlMini && desktop?.getUpdateState) {
+  if (brawlMini) return
+  if (desktop?.getUpdateState) {
     desktopUpdate.value = await desktop.getUpdateState().catch(() => null)
     offUpdate = desktop.onUpdateState?.(state => desktopUpdate.value = state)
   }
@@ -722,13 +723,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="app-shell" :class="{ 'signed-in': me }">
+  <div class="app-shell" :class="{ 'signed-in': me || brawlMini }">
   <aside v-if="desktopUpdate?.available && dismissedUpdate !== desktopUpdate.latestVersion" class="desktop-update-notice" role="status">
     <Icon name="download" :size="20" /><div><b>LinChat v{{ desktopUpdate.latestVersion }} {{ desktopUpdate.status === 'ready' ? '已就绪' : '可更新' }}</b><p>{{ updateDetail }}</p></div><button class="text-button" :disabled="updateBusy" @click="openDesktopUpdate">{{ updateAction }}</button><button class="icon-button" aria-label="暂时关闭更新提醒" @click="dismissedUpdate = desktopUpdate.latestVersion"><Icon name="close" :size="16" /></button>
   </aside>
-  <div v-if="!ready" class="loading-screen"><img src="/favicon.svg" alt="" width="56" /><p>正在连接 LinChat…</p></div>
-  <Brawl v-else-if="brawlMini && me" :me="me" :api="api" @back="location.reload()" />
-  <div v-else-if="brawlMini" class="brawl-mini-access" role="status"><p>{{ error || '请先在主窗口登录。' }}</p><button class="text-button" @click="location.reload()">重新连接</button></div>
+  <BrawlMiniEntry v-if="brawlMini" :api="api" />
+  <div v-else-if="!ready" class="loading-screen"><img src="/favicon.svg" alt="" width="56" /><p>正在连接 LinChat…</p></div>
   <main v-else-if="!me" class="auth-page" :inert="modal ? true : undefined">
     <section class="auth-story">
       <a class="brand" href="/"><img src="/favicon.svg" alt="" /><span>LinChat<span class="brand-dot">.</span></span></a>

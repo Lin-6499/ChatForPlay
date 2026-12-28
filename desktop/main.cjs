@@ -1,6 +1,7 @@
 const { app, BrowserWindow, Menu, Tray, ipcMain, shell, Notification, clipboard, nativeImage, session, dialog, screen } = require('electron')
 const { RELEASE_API, UPDATE_FEED, createUpdater } = require('./updates.cjs')
 const { createWindowState } = require('./window-state.cjs')
+const { createMiniHost, miniPreferences } = require('./brawl-mini.cjs')
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -14,6 +15,7 @@ const launcherPath = path.join(__dirname, 'index.html')
 const launcherURL = pathToFileURL(launcherPath).href
 const iconPath = path.join(__dirname, 'assets', 'icon.png')
 let win, tray, host, quitting = false, shutdownStarted = false, selectedOrigin = ''
+const brawlMiniHost = createMiniHost(BrowserWindow)
 let hostState = { running: false, starting: false, url: '', setupURL: '', mode: '', error: '' }
 let profiles = []
 let updater, updateTimer, updateInterval, stoppingHost, windowState
@@ -111,6 +113,7 @@ function localNetwork(hostname) {
 }
 function showWindow() { if (win) { windowState?.restore(); if (win.isMinimized()) win.restore(); win.show(); win.focus() } }
 async function openConnections() {
+  brawlMiniHost.close()
   selectedOrigin = ''
   await win.loadFile(launcherPath)
   showWindow()
@@ -118,6 +121,7 @@ async function openConnections() {
 async function connect(raw, name) {
   const u = validURL(raw)
   const hash = u.hash
+  if (selectedOrigin !== u.origin) brawlMiniHost.close()
   selectedOrigin = u.origin
   // Virtual/private addresses must use their actual network adapter instead of a
   // system HTTP proxy. This setting is scoped to LinChat's own browser session.
@@ -352,7 +356,7 @@ app.whenReady().then(async () => {
         return { action: 'allow', overrideBrowserWindowOptions: {
           width: 480, height: 200, useContentSize: true, minWidth: 240, minHeight: 100, autoHideMenuBar: true,
           frame: true, titleBarStyle: 'default', titleBarOverlay: false,
-          webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, preload: '', partition: 'persist:linchat' },
+          webPreferences: { ...miniPreferences(win.webContents), preload: '' },
         } }
       }
       if (target.origin === selectedOrigin && target.searchParams.get('estateBoard') === '1' && /^#estate=\d+$/.test(target.hash)) {
@@ -416,6 +420,9 @@ app.whenReady().then(async () => {
   ipcMain.handle('connections:open', event => {
     if (!isLauncher(event) && !trustedChat(event)) throw new Error('来源无效')
     return openConnections()
+  })
+  ipcMain.handle('brawl:open-mini', (event, room, player) => {
+    return brawlMiniHost.openFrom(event, win?.webContents, selectedOrigin, room, player)
   })
   ipcMain.handle('notification', (event, value) => {
     if (!trustedChat(event)) throw new Error('来源无效')

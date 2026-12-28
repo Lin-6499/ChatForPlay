@@ -53,6 +53,7 @@ if (process.platform === 'win32') {
 
 contextBridge.exposeInMainWorld('linchatDesktop', Object.freeze({
   isDesktop: true,
+  openBrawlMini: (room, player) => ipcRenderer.invoke('brawl:open-mini', room, player),
   openConnections: () => ipcRenderer.invoke('connections:open'),
   notify: (title, body) => ipcRenderer.invoke('notification', { title, body }),
   getUpdateState: () => ipcRenderer.invoke('updates:state'),

@@ -37,11 +37,11 @@
 
 ### 安装并选择位置
 
-**[下载 LinChat 1.2.17 安装包](https://github.com/Lin-6499/ChatForPlay/releases/download/v1.2.17/LinChat-Setup-1.2.17.exe)**
+**[下载 LinChat 1.2.18 安装包](https://github.com/Lin-6499/ChatForPlay/releases/download/v1.2.18/LinChat-Setup-1.2.18.exe)**
 
-已安装 1.2.2 或更高版本的 Windows 安装版可在「个人设置 → 检查更新」下载 1.2.17，下载完成后点击「重启并更新」。
+已安装 1.2.2 或更高版本的 Windows 安装版可在「个人设置 → 检查更新」下载 1.2.18，下载完成后点击「重启并更新」。本版修复火柴人大乱斗迷你窗口的登录与重连。
 
-1. 下载 `LinChat-Setup-1.2.17.exe`。
+1. 下载 `LinChat-Setup-1.2.18.exe`。
 2. 双击运行，在安装向导中点击**浏览**或直接输入路径，例如 `D:\应用\LinChat`，再点击**安装**。安装后创建桌面、开始菜单快捷方式；最后一页可选择是否立即运行。
 3. 点击预置的 **“LinChat 云端”**，用自己的账号登录。新成员先使用管理员发来的邀请链接注册。
 
@@ -58,9 +58,9 @@
 开发者本地构建后的文件：
 
 ```text
-dist/desktop/1.2.17/LinChat-Setup-1.2.17.exe       可选择安装目录的安装版
-dist/desktop/1.2.17/LinChat-Portable-1.2.17.exe    便携版
-dist/desktop/1.2.17/latest.yml                  自动更新版本与 SHA-512 清单
+dist/desktop/1.2.18/LinChat-Setup-1.2.18.exe       可选择安装目录的安装版
+dist/desktop/1.2.18/LinChat-Portable-1.2.18.exe    便携版
+dist/desktop/1.2.18/latest.yml                  自动更新版本与 SHA-512 清单
 dist/server/linchat-windows-amd64.exe           独立 Windows 服务端
 dist/server/linchat-linux-amd64                 独立 Linux 服务端
 ```

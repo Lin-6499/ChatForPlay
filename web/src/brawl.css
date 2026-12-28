@@ -54,7 +54,9 @@
 .brawl-loading { color: var(--muted); padding: 24px; }
 .brawl-mode-link { margin: 0 20px 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 7px; text-align: left; display: flex; align-items: center; justify-content: space-between; }
 .brawl-shell.brawl-mini { flex: 1; padding: 0; overflow: hidden; display: grid; place-items: center; }
-.brawl-mini-access { margin: auto; text-align: center; font-size: 13px; }
+.brawl-mini-access { margin: auto; padding: 8px 12px; max-height: 100dvh; overflow: auto; width: min(100%, 360px); font-size: 13px; text-align: center; }
+.brawl-mini-access .text-button { margin-inline: 6px; }
+.brawl-mini-access .form { text-align: left; gap: 8px; }
 .brawl-mini .brawl-field { display: grid; place-items: center; width: 100%; height: 100%; max-width: none; min-height: 0; }
 .brawl-mini .brawl-arena { width: min(100vw, calc(100dvh * 2.4)); border: 0; border-radius: 0; outline-offset: -2px; }
 .brawl-mini .brawl-engage { font-size: 11px; padding: 4px 8px; }
