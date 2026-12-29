@@ -73,6 +73,8 @@ dist/server/linchat-linux-amd64                 独立 Linux 服务端
 
 默认地址是预置连接资料；只有云端部署、DNS 和 HTTPS 均完成后才能使用。实际部署状态见 `DEPLOYMENT.md`。
 
+连接「LinChat 云端」后按 `Ctrl+R`，即可进入 [火柴人大乱斗](https://chat.linblog.site/#brawl) 使用云端 1.2.19 的全向格挡和火焰波，无需重新安装桌面客户端。[查看键位和高低波玩法](docs/BRAWL.md)。
+
 ### @ 群成员
 
 在群聊或公共大厅输入 `@`，也可以点击输入框下方的 **@ 图标**：

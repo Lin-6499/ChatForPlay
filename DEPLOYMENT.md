@@ -1,5 +1,13 @@
 # LinChat 部署记录
 
+## 2026-12-29 火柴人大乱斗战斗更新（云端 1.2.19）
+
+- 已上线 [云端大乱斗](https://chat.linblog.site/#brawl)。客户端连接「LinChat 云端」并按 `Ctrl+R` 即可加载，GitHub 正式 Windows 安装版仍为 1.2.18。K 全向格挡、L 高低火焰波共用体力；新增轻击退、100 毫秒提前输入、来袭侧命中反馈，并缩短多人围攻时追加的受击硬直。
+- 部署构建来自干净提交 `37769657410e2ef4e6d2daa6581bba2d25fc5432`；Go 测试、vet 和四账号无头联机验收通过。Linux 候选在云端独立临时数据目录启动，健康版本和内嵌首页校验通过。
+- 切换时无执行中的主持回合或棋盘对局，最近一次大乱斗房间操作距切换 62,044 秒。停服后完整备份数据和旧程序至 `/var/backups/linchat/update-20261229-102231-KORlTL/`。
+- systemd active，运行中进程 SHA-256 `520b74b1879a5138614ec1c9c8234488a638b6c11c20b48202c1ad9c86e9ca49`。公网 HTTPS 健康为 1.2.19；首页、`index-gmwLKdDW.js`、`index-DiD-as8Z.css`、favicon 与构建逐字节一致。房间和战斗 WebSocket 接口匿名均返回 401。
+- SQLite 完整性 `ok`；与停服备份对照，原 34 张业务表无遗失记录，3 个有效会话、8 个附件及模型密钥均保留。验证记录在 `dist/verification/brawl-cloud-1.2.19/`。
+
 ## 2026-12-28 迷你独立窗口登录修复（云端和正式客户端 1.2.18）
 
 - [v1.2.18 正式发行](https://github.com/Lin-6499/ChatForPlay/releases/tag/v1.2.18)，标签 `0ade6b9a9fcb731db8617c91a9ea9bdefefea8f2`。1.2.17 更新逻辑从公开渠道下载到 `ready`：107,710,133 字节，安装包 SHA-256 `6e712894e467f1460fb7973860c3ee59dd2f537066491c25984bfe8b069687d8`，SHA-512 和全部 9 个附件摘要通过。
@@ -265,13 +273,13 @@ sudo bash update-cloud.sh ./linchat-linux-amd64 <SHA256SUMS.txt 中的 Linux 二
 - 监听：`127.0.0.1:8787`
 - systemd：`/etc/systemd/system/linchat.service`
 - Nginx：`/etc/nginx/sites-available/linchat`，链接到 `sites-enabled/linchat`
-- 本机及公网健康接口已返回 `{"ok":true,"version":"1.2.0"}`。
+- 云端回环及公网健康接口已返回 `{"ok":true,"version":"1.2.19"}`（2026-12-29）。
 - DNS：`chat.linblog.site A 43.138.138.136`。
 - HTTPS：Let's Encrypt 证书，有效期至 2027-02-22。
 - 自动续期：现有 `certbot.timer`，增加仅针对 chat 域名的续期后 Nginx reload hook。
 - 初始化：管理员已创建；新成员通过管理员生成的邀请链接注册，已有账号直接登录。
-- 已部署深色界面、自定义配色、掷骰动画及骰型／正视角校正；服务端健康接口保留协议版本 `1.2.0`。
-- Linux 二进制 SHA-256：`bb872cc3f8d13534ee6a87b63d2faa9e7f4b08c058acb94c962e4bda037dd75e`。
+- 云端火柴人大乱斗已支持全向格挡、火焰波和提前输入。当前正式桌面安装版为 1.2.18。
+- Linux 二进制 SHA-256：`520b74b1879a5138614ec1c9c8234488a638b6c11c20b48202c1ad9c86e9ca49`。
 
 ## 验证状态
 
