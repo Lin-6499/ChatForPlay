@@ -2,6 +2,7 @@
 // accounts/data live in the fixture directory, never the user's running server.
 const { chromium } = require('playwright-core')
 const { fixture } = require('./entertainment-fixture.cjs')
+const { armGuardCapture, saveGuardCapture } = require('./brawl-feedback-check.cjs')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -27,7 +28,7 @@ async function main() {
             this.addEventListener('message', event => {
               try {
                 const packet = JSON.parse(event.data)
-                if (packet.type === 'brawl.state') window.__brawlState = packet.room
+                if (packet.type === 'brawl.state') { window.__brawlState = packet.room; window.__brawlReceived = performance.now() }
                 if (packet.type === 'brawl.hello') { window.__brawlSocket = this; window.__brawlConnection = packet.connection_id }
               } catch {}
             })
@@ -222,6 +223,11 @@ async function main() {
     const fourMini = await fourMiniReady
     await fourMini.setViewportSize({ width: 240, height: 100 })
     await fourMini.waitForFunction(() => window.__brawlState?.phase === 'running' && window.__brawlState.players.length === 4)
+    const reduced = await three.context.newPage()
+    await reduced.emulateMedia({ reducedMotion: 'reduce' })
+    await reduced.setViewportSize({ width: 240, height: 100 })
+    await reduced.goto(fourMini.url())
+    await reduced.waitForFunction(() => window.__brawlState?.phase === 'running')
     await fourMini.locator('.brawl-arena').focus()
     await fourMini.keyboard.down('k')
     await fourMini.getByLabel(/你的血量 100\/100，体力 2\/3 格/).waitFor()
@@ -244,6 +250,66 @@ async function main() {
     await fourMini.getByLabel(/你的血量 100\/100，体力 3\/3 格/).waitFor()
     await fourMini.keyboard.up('k')
     await fourMini.screenshot({ path: path.join(out, 'mini-240-four-seats.png') })
+    await four.page.locator('.brawl-arena').focus()
+    await four.page.keyboard.down('d')
+    await four.page.waitForFunction(id => window.__brawlState.players.find(p => p.id === id).facing === 1, four.id)
+    await four.page.keyboard.up('d')
+    await Promise.all([fourMini, reduced].map(view => armGuardCapture(view, three.id, four.id)))
+    await four.page.keyboard.press('k')
+    await fourMini.keyboard.press('l')
+    await fourMini.waitForFunction(id => window.__brawlState.waves.some(w => w.owner === id), three.id)
+    await fourMini.screenshot({ path: path.join(out, 'mini-240-flame.png') })
+    await four.page.waitForFunction(({from,to}) => {
+      const ps = window.__brawlState.players
+      return ps.find(p => p.id === from).hp === 100 && ps.find(p => p.id === from).stamina === 2 && ps.find(p => p.id === to).hp === 96
+    }, {from: three.id, to: four.id}, {timeout:4000})
+    await Promise.all([saveGuardCapture(fourMini, out, 'normal'), saveGuardCapture(reduced, out, 'reduced')])
+    await reduced.close()
+    pass('Back-facing K lights the incoming rim at 240×100 in normal and reduced motion; a blocked wave does not hurt its caster')
+    await four.page.keyboard.down('s')
+    await four.page.waitForFunction(id => window.__brawlState.players.find(p => p.id === id).crouching, four.id)
+    await fourMini.keyboard.press('l')
+    await fourMini.waitForFunction(({duck, behind}) => {
+      const ps = window.__brawlState.players
+      return ps.find(p => p.id === duck).hp === 96 && ps.find(p => p.id === behind).hp === 82
+    }, {duck: four.id, behind: two.id})
+    await fourMini.keyboard.down('s')
+    await fourMini.waitForFunction(id => window.__brawlState.players.find(p => p.id === id).crouching, three.id)
+    await fourMini.keyboard.press('l')
+    await fourMini.waitForFunction(id => {
+      const room = window.__brawlState, p = room.players.find(p => p.id === id)
+      return p.attack_pose === 'low_wave' && p.attack_until > room.server_time && room.waves.some(w => w.y === 320)
+    }, three.id)
+    await fourMini.screenshot({ path: path.join(out, 'mini-240-low-cast.png') })
+    await fourMini.waitForFunction(id => window.__brawlState.impacts?.some(h => h.target === id && h.kind === 'wave' && !h.blocked && h.y === 320), four.id)
+    await fourMini.screenshot({ path: path.join(out, 'mini-240-low-hit.png') })
+    await fourMini.keyboard.press('k')
+    await fourMini.getByText('体力不足', { exact: true }).waitFor({ state: 'attached' })
+    await fourMini.screenshot({ path: path.join(out, 'mini-240-no-stamina.png') })
+    assert.equal(await four.page.getByText('体力不足', { exact: true }).count(), 0, 'Empty feedback belongs only to the caster')
+    await four.page.keyboard.up('s')
+    await fourMini.keyboard.up('s')
+    pass('Real high wave passes over a crouching opponent; a crouched L hits them low, and an empty K only signals on the local stamina meter')
+    await fourMini.waitForFunction(id => {
+      const r = window.__brawlState, p = r.players.find(p => p.id === id)
+      return p.stamina === 1 && p.guard_until <= r.server_time
+    }, three.id)
+    // Tap K while J is visibly still recovering. The authoritative shield
+    // must open on the first legal tick; a dropped key would never open it.
+    await fourMini.keyboard.press('j')
+    const recovery = await fourMini.waitForFunction(id => {
+      const r = window.__brawlState, p = r.players.find(p => p.id === id)
+      const left = p.attack_until - (r.server_time + performance.now() - window.__brawlReceived)
+      return p.attack_pose === 'punch' && left >= 50 && left <= 90 && p.attack_until
+    }, three.id)
+    await fourMini.keyboard.press('k')
+    const attackEnd = await recovery.jsonValue()
+    const opened = await fourMini.waitForFunction(id => {
+      const r = window.__brawlState, p = r.players.find(p => p.id === id)
+      return p.stamina === 0 && p.guard_until > r.server_time && p.guard_until - 450
+    }, three.id)
+    assert.ok((await opened.jsonValue()) >= attackEnd && (await opened.jsonValue()) - attackEnd <= 34)
+    pass('A real early K tap survives key-up and opens on the first free simulation tick, exactly once')
     await fourMini.close()
     pass(`Four-player 240×100 mini: K spent exactly one charge while held through recharge; landing edges ≥${edgeContrast.toFixed(1)}:1`)
     await page.getByRole('button', { name: '离开房间', exact: true }).click()

@@ -1,13 +1,14 @@
 import type { BrawlRoom, BrawlFighter } from './brawl-types'
 import { readableColor } from '../../desktop/theme.mjs'
+import { drawImpact, flame } from './brawl-effects'
 
-export interface ArenaInk { bg: string; field: string; line: string; text: string; muted: string; players: string[] }
+export interface ArenaInk { bg: string; field: string; line: string; text: string; muted: string; warning: string; players: string[] }
 export function arenaInk(element: HTMLElement): ArenaInk {
   const css = getComputedStyle(element)
   const token = (name: string) => css.getPropertyValue(name).trim()
   const bg = token('--bg')
   return {
-    bg, field: token('--raised'), line: token('--border'), text: token('--text'), muted: token('--muted'),
+    bg, field: token('--raised'), line: token('--border'), text: token('--text'), muted: token('--muted'), warning: token('--warning'),
     // Use the three avatar pigments, not their text tokens (those deliberately
     // resolve to the same ink on dark themes). Adjust each against this canvas.
     players: [token('--accent'), '#829ec2', '#cfa383', '#b2a2c9'].map(color => readableColor(bg, color, 4.5)),
@@ -78,6 +79,12 @@ export function drawArena(
         ctx.fillRect(sx, staminaY, segment * progress, staminaH)
       }
     }
+    if (p.id === me && room.phase === 'running' && (p.empty_until ?? 0) > time) {
+      // Outline, don't fill: a rejected input must not look like new stock.
+      ctx.save(); ctx.strokeStyle = ink.warning; ctx.lineWidth = Math.max(2, 1 / s)
+      ctx.strokeRect(hpX, staminaY - 1 / s, hpW, staminaH + 2 / s)
+      ctx.restore()
+    }
     const livesY = staminaY + staminaH + Math.max(10, 3 / s)
     for (let j = 0; j < 3; j++) {
       ctx.beginPath(); ctx.arc(x + 5 + j * 15, livesY, 4, 0, Math.PI * 2)
@@ -85,13 +92,33 @@ export function drawArena(
     }
     if (!p.connected) label('离线', x + 54, livesY + 4, Math.max(12, 8 / s), ink.muted)
   }
-  for (const player of players) {
-    if (player.left || player.lives === 0 || player.respawn_at > time) continue
+  const visible = players.filter(p => !p.left && p.lives > 0 && !p.respawn_at).map(player => {
     const before = previous?.players.find(p => p.id === player.id)
     const canBlend = before && before.lives === player.lives && !before.respawn_at && Math.abs(before.x - player.x) < 150
-    const p = canBlend ? { ...player, x: before.x + (player.x - before.x) * blend, y: before.y + (player.y - before.y) * blend } : player
-    drawFighter(ctx, p, time, s, ink.players[p.slot]!, ink.bg, me === p.id, reduced)
+    return canBlend ? { ...player, x: before.x + (player.x - before.x) * blend, y: before.y + (player.y - before.y) * blend } : player
+  })
+  for (const p of visible) drawFighter(ctx, p, time, s, ink.players[p.slot]!, ink.bg, reduced)
+  for (const w of room.waves ?? []) {
+    const before = previous?.waves?.find(old => old.id === w.id)
+    const x = before ? before.x + (w.x-before.x)*blend : w.x
+    ctx.save(); ctx.translate(x, w.y); ctx.scale(w.facing, 1)
+    const curl = reduced ? 0 : 3*Math.sin(time / 75 + w.id)
+    ctx.beginPath(); ctx.moveTo(12, 0)
+    ctx.bezierCurveTo(13, -9, 2, -14, -12, -10)
+    ctx.quadraticCurveTo(-22, -9, -34, -15 + curl)
+    ctx.quadraticCurveTo(-28, -4, -18, -3)
+    ctx.lineTo(-42, 3 + curl); ctx.quadraticCurveTo(-32, 9, -21, 7)
+    ctx.lineTo(-28, 12); ctx.bezierCurveTo(-11, 11, 10, 16, 12, 0); ctx.closePath()
+    ctx.fillStyle = flame.body; ctx.fill()
+    ctx.strokeStyle = flame.edge; ctx.lineWidth = Math.max(1.5, 0.7 / s); ctx.stroke()
+    ctx.beginPath(); ctx.moveTo(7, -2); ctx.quadraticCurveTo(3, -9, -6, -5)
+    ctx.lineTo(-18, -6 + curl/2); ctx.lineTo(-9, 0); ctx.lineTo(-23, 4)
+    ctx.bezierCurveTo(-6, 3, 4, 13, 7, -2); ctx.fillStyle = flame.core; ctx.fill()
+    ctx.restore()
   }
+  for (const hit of room.impacts ?? []) drawImpact(ctx, hit, visible.find(p => p.id === hit.target), time, s, ink, reduced)
+  // Draw identifiers last so a cinder or another fighter can't cover a seat.
+  for (const p of visible) drawMarker(ctx, p, time, s, ink.players[p.slot]!, ink.bg, me === p.id)
   const remaining = Math.max(0, Math.ceil((room.end_at - time) / 1000))
   const footer = room.phase === 'running' ? `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`
     : room.phase === 'lobby' ? '等待开战' : room.phase === 'countdown' ? '准备' : '本局结束'
@@ -99,15 +126,25 @@ export function drawArena(
   ctx.restore()
 }
 
-function drawFighter(ctx: CanvasRenderingContext2D, p: BrawlFighter, now: number, scale: number, color: string, bg: string, mine: boolean, reduced: boolean) {
-  const crouch = p.crouching, airborne = !p.grounded
-  const stride = !reduced && Math.abs(p.vx) > 5 ? Math.sin(now / 85) * 11 : 0
+function lowPose(p: BrawlFighter, now: number) {
+  if (p.attack_until > now && p.hit_until <= now && p.guard_until <= now) {
+    if (p.attack_pose === 'low_wave') return true
+    if (p.attack_pose === 'high_wave') return false
+  }
+  return p.crouching
+}
+
+function drawFighter(ctx: CanvasRenderingContext2D, p: BrawlFighter, now: number, scale: number, color: string, bg: string, reduced: boolean) {
+  const crouch = lowPose(p, now), airborne = !p.grounded
   const hurt = p.hit_until > now
-  const parried = p.guard_hit_until > now, guarding = parried || p.guard_until > now
-  const attack = !guarding && p.attack_until > now
+  const stride = !hurt && !reduced && Math.abs(p.vx) > 5 ? Math.sin(now / 85) * 11 : 0
+  const guarding = p.guard_until > now
+  const attack = !guarding && !hurt && p.attack_until > now
+  const casting = attack && (p.attack_pose === 'high_wave' || p.attack_pose === 'low_wave')
+  const face = attack ? p.attack_facing || p.facing : p.facing
   const headY = crouch ? -31 : -63
   const hipY = crouch ? -12 : -28
-  const lean = attack ? p.facing * 7 : hurt ? -p.facing * 5 : 0
+  const lean = hurt ? Math.sign(p.vx) * (reduced ? 5 : 10) : attack ? face * (casting ? 4 : 7) : 0
   ctx.save(); ctx.translate(p.x, p.y)
   if (p.protected_until > now) ctx.globalAlpha = .7
   ctx.strokeStyle = color; ctx.lineWidth = Math.max(5, 1.4 / scale); ctx.lineCap = 'round'; ctx.lineJoin = 'round'
@@ -125,22 +162,36 @@ function drawFighter(ctx: CanvasRenderingContext2D, p: BrawlFighter, now: number
     stroke([[0, shoulder], [12, shoulder + 12], [21, shoulder - 11]])
     stroke([[0, shoulder], [21, shoulder + 7], [12, shoulder - 10]])
     ctx.lineWidth = Math.max(3, 1.3 / scale)
-    ctx.beginPath(); ctx.arc(8, shoulder, 27, -.92, .92); ctx.stroke()
-    if (parried) {
-      stroke([[38, shoulder - 7], [44, shoulder - 12]])
-      stroke([[40, shoulder], [48, shoulder]])
-    }
+    ctx.beginPath(); ctx.ellipse(0, crouch ? -20 : -36, crouch ? 32 : 35, crouch ? 26 : 43, 0, 0, 2*Math.PI); ctx.stroke()
     ctx.restore()
+  } else if (casting) {
+    // Parallel wrists at the launch height, open vertical palms instead
+    // of the single extended fist. The low cast holds its silhouette.
+    const palmY = crouch ? -20 : -43
+    ctx.save(); ctx.scale(face, 1)
+    stroke([[4, shoulder], [9, palmY + 9], [34, palmY + 7], [34, palmY - 1]])
+    stroke([[4, shoulder], [15, palmY - 4], [46, palmY - 5], [46, palmY - 14]])
+    ctx.restore()
+  } else if (hurt) {
+    const back = Math.sign(p.vx) || -face
+    stroke([[lean, shoulder], [-back * 4, shoulder + 13], [-back * 19, shoulder + 7]])
+    stroke([[lean, shoulder], [back * 18, shoulder + 6], [back * 24, shoulder - 3]])
   } else {
-    stroke([[lean, shoulder], [-p.facing * 16, shoulder + 13], [-p.facing * 22, shoulder + 5]])
-    stroke([[lean, shoulder], [p.facing * (attack ? 30 : 14), shoulder + (attack ? -2 : 13)], [p.facing * (attack ? 52 : 22), shoulder - 3]])
+    stroke([[lean, shoulder], [-face * 16, shoulder + 13], [-face * 22, shoulder + 5]])
+    stroke([[lean, shoulder], [face * (attack ? 30 : 14), shoulder + (attack ? -2 : 13)], [face * (attack ? 52 : 22), shoulder - 3]])
   }
-  if (attack) {
+  if (attack && !casting) {
     ctx.globalAlpha = .55
     ctx.lineWidth = Math.max(3, 1 / scale)
-    ctx.beginPath(); ctx.arc(p.facing * 25, shoulder, 34, p.facing > 0 ? -.7 : Math.PI - .7, p.facing > 0 ? .7 : Math.PI + .7); ctx.stroke()
+    ctx.beginPath(); ctx.arc(face * 25, shoulder, 34, face > 0 ? -.7 : Math.PI - .7, face > 0 ? .7 : Math.PI + .7); ctx.stroke()
     ctx.globalAlpha = 1
   }
+  ctx.restore()
+}
+
+function drawMarker(ctx: CanvasRenderingContext2D, p: BrawlFighter, now: number, scale: number, color: string, bg: string, mine: boolean) {
+  const crouch = lowPose(p, now), headY = crouch ? -31 : -63, hipY = crouch ? -12 : -28
+  ctx.save(); ctx.translate(p.x, p.y)
   if (mine) {
     ctx.fillStyle = color
     ctx.beginPath(); ctx.moveTo(-7, headY - 24); ctx.lineTo(7, headY - 24); ctx.lineTo(0, headY - 17); ctx.closePath(); ctx.fill()

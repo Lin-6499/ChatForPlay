@@ -11,13 +11,14 @@ const engaged = ref(false), menu = ref(false), clock = ref(Date.now())
 const pressed = new Set<string>()
 const actions: Record<string, keyof BrawlInput> = {
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  KeyW: 'jump', ArrowUp: 'jump', KeyS: 'crouch', ArrowDown: 'crouch', KeyJ: 'attack', KeyK: 'guard',
+  KeyW: 'jump', ArrowUp: 'jump', KeyS: 'crouch', ArrowDown: 'crouch', KeyJ: 'attack', KeyK: 'guard', KeyL: 'wave',
 }
 let frame = 0, heartbeat: ReturnType<typeof setInterval>, observer: ResizeObserver | undefined, themeObserver: MutationObserver | undefined
 let previous: BrawlRoom | null = null, received = performance.now(), width = 960, height = 400, ink: ArenaInk
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const countdown = computed(() => Math.max(1, Math.ceil((props.room.start_at - clock.value) / 1000)))
 const mePlayer = computed(() => props.room.players.find(p => p.id === props.me))
+const emptyPress = computed(() => props.room.phase === 'running' && (mePlayer.value?.empty_until ?? 0) > clock.value)
 const result = computed(() => !props.room.winners.length ? '本局平局' :
   props.room.winners.length > 1 ? '并列获胜' : `${props.room.players.find(p => p.id === props.room.winners[0])?.name || '玩家'}获胜`)
 function send() {
@@ -77,7 +78,8 @@ function draw(time: number) {
     clock.value = props.room.server_time + Math.min(elapsed, 1000)
     drawArena(ctx, props.room, previous, Math.min(1, elapsed / 67), clock.value, width, height, ink, props.me, reduced.matches)
   }
-  if (props.connected && (props.room.phase === 'running' || props.room.phase === 'countdown')) scheduleFrame()
+  if (props.connected && (props.room.phase === 'running' || props.room.phase === 'countdown'
+    || props.room.impacts?.some(hit => hit.until > clock.value))) scheduleFrame()
 }
 watch(() => props.room, (value, old) => {
   previous = old?.round === value.round ? old : null
@@ -102,9 +104,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="arena" class="brawl-arena" tabindex="0" role="group" aria-label="大乱斗战斗场景。A D 或左右键移动，W 或上键跳跃，S 或下键在平台上下落、在地面下蹲，J 攻击，K 格挡，Esc 释放键盘"
+  <div ref="arena" class="brawl-arena" tabindex="0" role="group" aria-label="大乱斗战斗场景。A D 或左右键移动，W 或上键跳跃，S 或下键在平台上下落、在地面下蹲，J 出拳，K 全向格挡，L 发射火焰波，Esc 释放键盘"
     :class="{ 'has-control': engaged && controlling }" @pointerdown.self="engage" @focus="claim" @blur="release" @keydown="key($event, true)" @keyup="key($event, false)">
     <canvas ref="canvas" :aria-label="mePlayer ? `战场：你的血量 ${mePlayer.hp}/100，体力 ${mePlayer.stamina}/3 格，剩余 ${mePlayer.lives} 条命` : '横向平台与火柴人战场'" @pointerdown="engage">实时战斗画面，请使用支持 Canvas 的浏览器。</canvas>
+    <span class="visually-hidden" role="status">{{ emptyPress ? '体力不足' : '' }}</span>
     <div v-if="!connected" class="brawl-arena-notice" role="status"><span>连接中…</span></div>
     <div v-else-if="room.phase === 'countdown'" class="brawl-countdown" aria-live="polite">{{ countdown }}</div>
     <div v-else-if="room.phase === 'finished'" class="brawl-arena-notice brawl-result" role="status"><strong>{{ result }}</strong><span v-if="!mini">在下方开启下一局</span></div>

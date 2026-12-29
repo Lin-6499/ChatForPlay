@@ -154,7 +154,8 @@ onBeforeUnmount(() => { disposed = true; disconnect(); clearInterval(listTimer) 
         <BrawlArena v-if="active" :room="room" :me="me.id" :connected="connected" :controlling="controlling" :mini="mini" @claim="send('claim')" @release="send('release')" @input="send('input', $event)" />
       </div>
       <div v-if="!mini" class="brawl-below">
-        <p class="brawl-key-hint">点击场景开始操控。<kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> 移动，<kbd>W</kbd> / <kbd>↑</kbd> 跳跃，<kbd>S</kbd> / <kbd>↓</kbd> 下平台或在地面下蹲，<kbd>J</kbd> 攻击，<kbd>K</kbd> 格挡。<kbd>Esc</kbd> 释放键盘。</p>
+        <p class="brawl-key-hint">点击场景开始操控。<kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> 移动，<kbd>W</kbd> / <kbd>↑</kbd> 跳跃，<kbd>S</kbd> / <kbd>↓</kbd> 下平台或在地面下蹲，<kbd>J</kbd> 出拳，<kbd>K</kbd> 全向格挡，<kbd>L</kbd> 火焰波。<kbd>Esc</kbd> 释放键盘。<br />
+          同在地面时，蹲下能躲过高波。对手也蹲着？按住 <kbd>S</kbd> 再点 <kbd>L</kbd> 发低波，对手得跳开或格挡。</p>
         <div class="brawl-participants">
           <div v-for="p in room.players" :key="p.id" class="brawl-participant" :data-player="p.id">
             <span class="brawl-seat" :class="`brawl-seat-${p.slot}`">{{ p.slot + 1 }}</span>
@@ -168,7 +169,15 @@ onBeforeUnmount(() => { disposed = true; disconnect(); clearInterval(listTimer) 
           <span>{{ room.players.length < 2 ? '朋友在同一服务器的娱乐模式中加入此房间。' : canStart ? owner ? '大家已准备，可以开战。' : '等待房主开始。' : '等待所有玩家上线并准备。' }}</span>
         </div>
         <div v-else-if="room.phase === 'finished'" class="brawl-ready-row"><button v-if="owner" class="primary" :disabled="busy" @click="action('rematch')">再来一局</button><span v-else>等待房主开启下一局。</span></div>
-        <details class="brawl-rules"><summary>玩法与迷你窗口</summary><p>站在平台上点 S 或 ↓ 可穿过脚下这一层；在地面按住则下蹲减伤。按 J 出拳，按住可连续攻击。</p><p>点 K 消耗 1 格体力，可在 0.45 秒内挡下一拳。成功时攻击方被弹开并扣 12 血，防守方扣 4 血。血条下方有 3 格体力，每 4 秒回满一格；松开 K 再按才能再次格挡。</p><p>每人 3 条命、每局 2 分钟。血量耗尽扣一条命，还有剩余命数就从出生点回场。最后存活者获胜；时间到则依次比较命数、血量和击倒数，相同则并列获胜。</p><p>迷你窗口只显示 12:5 战斗场景，最小内容区为 240×100。点击场景或用 Tab 聚焦接管键盘；切到其他应用会松开按键，对局继续。断线可重连，20 秒未回来视为淘汰。房间属于临时对局，服务重启后重新建房。</p></details>
+        <details class="brawl-rules">
+          <summary>玩法与迷你窗口</summary>
+          <p>站在平台上点 S 或 ↓ 可穿过脚下这一层；在地面按住则下蹲，受到的拳击伤害减半。按 J 出拳，按住可连续攻击。拳击和火焰波直接命中都会把对手轻轻推开。</p>
+          <p>点 K 开启 0.45 秒全向护盾，期间可连续格挡。盾边亮起的位置就是攻击来的方向。挡拳时，出拳者被弹开并扣 12 血，你扣 4 血；挡火焰波时，你只扣 4 血，发波者不受反伤或击退。</p>
+          <p>点 L 朝面向的方向发射火焰波，命中扣 18 血。站着发高波，在地面蹲着发低波。K 和 L 各耗 1 格体力，共用 3 格，每 4 秒回一格。</p>
+          <p>快能出招时可以提前约 0.1 秒点 K 或 L，只记最后点的那个。没体力时，你的体力条会亮一下；回满一格后要再按一次。</p>
+          <p>每人 3 条命、每局 2 分钟。血量耗尽扣一条命，还有剩余命数就从出生点回场。最后存活者获胜；时间到则依次比较命数、血量和击倒数，相同则并列获胜。</p>
+          <p>迷你窗口只显示 12:5 战斗场景，最小内容区为 240×100。点击场景或用 Tab 聚焦接管键盘；切到其他应用会松开按键，对局继续。断线可重连，20 秒未回来视为淘汰。房间属于临时对局，服务重启后重新建房。</p>
+        </details>
       </div>
     </template>
     <div v-else-if="!loading && !mini" class="brawl-lobby">
@@ -184,7 +193,7 @@ onBeforeUnmount(() => { disposed = true; disconnect(); clearInterval(listTimer) 
         <h2>新建擂台</h2><label>房间名称<input v-model="name" maxlength="40" required autocomplete="off" /></label>
         <p>每人 3 条命，一局 2 分钟。至少两位玩家准备后，由房主开始。</p>
         <button class="primary" :disabled="busy || !name.trim()">{{ busy ? '正在创建…' : '创建房间' }}</button>
-        <p class="brawl-create-keys"><b>WASD / 方向键</b> 移动、跳跃、下平台或下蹲<br /><b>J</b> 攻击 · <b>K</b> 格挡 · 支持 240×100 迷你窗口</p>
+        <p class="brawl-create-keys"><b>WASD / 方向键</b> 移动、跳跃、下平台或下蹲<br /><b>J</b> 出拳 · <b>K</b> 全向格挡 · <b>L</b> 火焰波</p>
       </form>
     </div>
     <p v-else-if="mini && !loading && !error" class="brawl-loading">请在主窗口加入房间，再打开迷你窗口。</p>

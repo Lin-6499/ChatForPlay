@@ -151,6 +151,27 @@ func TestBrawlSimultaneousHitsTimeoutAndDisconnect(t *testing.T) {
 	}
 }
 
+func TestBrawlPunchLightPush(t *testing.T) {
+	for _, tc := range []struct{ x, victim, facing, away int }{
+		{450, 500, 1, 1}, {500, 450, -1, -1}, {500, 495, 1, -1}, {900, 938, 1, 1},
+	} {
+		const now int64 = 10000
+		g := testBrawlRoom(now)
+		a, d := g.Players[0], g.Players[1]
+		a.X, d.X, a.Facing = float64(tc.x), float64(tc.victim), tc.facing
+		a.buttons(brawlInput{Attack: true}, now)
+		a.buttons(brawlInput{}, now)
+		g.tick(now)
+		for i := int64(1); i <= 8; i++ {
+			g.tick(now + i*33)
+		}
+		travel := (d.X - float64(tc.victim)) * float64(tc.away)
+		if d.HP != 80 || d.Y != brawlFloor || d.VX != 0 || d.X > 940 || travel <= 0 || travel > 32 || (tc.victim != 938 && travel < 20) {
+			t.Fatal("direct punch should push away briefly, respecting the wall", tc, d)
+		}
+	}
+}
+
 func brawlSocketTest(t *testing.T, f *fixture, client *http.Client, id int64) (*websocket.Conn, string) {
 	t.Helper()
 	req, _ := http.NewRequest("GET", f.server.URL, nil)

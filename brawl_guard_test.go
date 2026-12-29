@@ -63,7 +63,7 @@ func TestBrawlGuardDamageAndKnockback(t *testing.T) {
 		d.buttons(brawlInput{Guard: true, Attack: true}, now) // K takes priority over a simultaneous J
 		d.buttons(brawlInput{}, now)
 		g.tick(now)
-		if a.HP != 88 || d.HP != 96 || d.Stamina != 2 || d.GuardUntil > now || d.GuardHitUntil <= now || d.AttackUntil > now {
+		if a.HP != 88 || d.HP != 96 || d.Stamina != 2 || d.GuardUntil != now+brawlGuardMS || d.GuardHitUntil <= now || d.AttackUntil > now {
 			t.Fatalf("counter should replace the punch with 12/4 damage once: attacker %+v defender %+v", a, d)
 		}
 		for i := int64(1); i <= 10; i++ {
@@ -98,8 +98,8 @@ func TestBrawlGuardMissMultipleHitsAndKO(t *testing.T) {
 	closer.buttons(brawlInput{Attack: true}, now)
 	d.buttons(brawlInput{Guard: true}, now)
 	g.tick(now)
-	if closer.HP != 88 || a.HP != 100 || d.HP != 76 || d.Stamina != 2 {
-		t.Fatal("one activation catches exactly one simultaneous strike, choosing the nearest")
+	if closer.HP != 88 || a.HP != 88 || d.HP != 92 || d.Stamina != 2 {
+		t.Fatal("one shield must cover simultaneous punches from both sides")
 	}
 
 	g = testBrawlRoom(now)

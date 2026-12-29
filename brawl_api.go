@@ -235,6 +235,7 @@ func (a *app) brawlAction(w http.ResponseWriter, r *http.Request, u user) {
 				}
 			}
 			g.Players, g.Phase, g.Winners = remaining, "lobby", nil
+			g.Impacts = nil
 		}
 	case "leave":
 		p.Left, p.Lives, p.HP, p.Connected, p.Controller = true, 0, 0, false, ""

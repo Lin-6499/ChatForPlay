@@ -9,15 +9,20 @@ import (
 )
 
 const (
-	brawlWidth      = 960
-	brawlHeight     = 400
-	brawlFloor      = 340
-	brawlStep       = 1.0 / 30
-	brawlMaxStamina = 3
-	brawlRechargeMS = 4000
-	brawlGuardMS    = 450
-	brawlCounterHP  = 12
-	brawlChipHP     = 4
+	brawlWidth       = 960
+	brawlHeight      = 400
+	brawlFloor       = 340
+	brawlHz          = 30
+	brawlStep        = 1.0 / brawlHz
+	brawlMaxStamina  = 3
+	brawlRechargeMS  = 4000
+	brawlGuardMS     = 450
+	brawlCounterHP   = 12
+	brawlChipHP      = 4
+	brawlLightHitMS  = 135
+	brawlAssistHitMS = 67 // two simulation steps on an overlapping hit from another opponent
+	brawlPunchPush   = 210
+	brawlWavePush    = 150
 )
 
 type brawlPlatform struct {
@@ -37,6 +42,7 @@ type brawlInput struct {
 	Crouch bool   `json:"crouch"`
 	Attack bool   `json:"attack"`
 	Guard  bool   `json:"guard"`
+	Wave   bool   `json:"wave"`
 }
 
 type brawlFighter struct {
@@ -56,11 +62,14 @@ type brawlFighter struct {
 	HP             int     `json:"hp"`
 	Stamina        int     `json:"stamina"`
 	StaminaReadyAt int64   `json:"stamina_ready_at"`
+	EmptyUntil     int64   `json:"empty_until,omitempty"`
 	GuardUntil     int64   `json:"guard_until"`
 	GuardHitUntil  int64   `json:"guard_hit_until"`
 	Lives          int     `json:"lives"`
 	KOs            int     `json:"kos"`
 	AttackUntil    int64   `json:"attack_until"`
+	AttackPose     string  `json:"attack_pose,omitempty"`
+	AttackFacing   int     `json:"attack_facing,omitempty"`
 	HitUntil       int64   `json:"hit_until"`
 	RespawnAt      int64   `json:"respawn_at"`
 	Protected      int64   `json:"protected_until"`
@@ -70,24 +79,28 @@ type brawlFighter struct {
 	jumpQueued     bool
 	downQueued     bool
 	attackQueued   bool
-	guardQueued    bool
+	pending        brawlBufferedSkill
 	cooldown       int64
+	lastLightFrom  int64
 	disconnected   int64
 }
 
 type brawlRoom struct {
-	ID        int64
-	Name      string
-	OwnerID   int64
-	Phase     string
-	Round     int
-	Seq       uint64
-	StartAt   int64
-	EndAt     int64
-	Winners   []int64
-	Players   []*brawlFighter
-	peers     map[*brawlPeer]bool
-	touchedAt int64
+	ID         int64
+	Name       string
+	OwnerID    int64
+	Phase      string
+	Round      int
+	Seq        uint64
+	StartAt    int64
+	EndAt      int64
+	Winners    []int64
+	Players    []*brawlFighter
+	Waves      []brawlWave
+	Impacts    []brawlImpact
+	nextWaveID uint64
+	peers      map[*brawlPeer]bool
+	touchedAt  int64
 }
 
 type brawlView struct {
@@ -104,6 +117,8 @@ type brawlView struct {
 	Winners    []int64         `json:"winners"`
 	Players    []brawlFighter  `json:"players"`
 	Platforms  []brawlPlatform `json:"platforms"`
+	Waves      []brawlWave     `json:"waves"`
+	Impacts    []brawlImpact   `json:"impacts,omitempty"`
 }
 
 type brawlService struct {
@@ -124,7 +139,8 @@ func (g *brawlRoom) player(id int64) *brawlFighter {
 func (g *brawlRoom) view(now int64) brawlView {
 	v := brawlView{ID: g.ID, Name: g.Name, OwnerID: g.OwnerID, Phase: g.Phase,
 		Round: g.Round, Seq: g.Seq, ServerTime: now, RechargeMS: brawlRechargeMS, StartAt: g.StartAt, EndAt: g.EndAt,
-		Winners: append([]int64{}, g.Winners...), Platforms: brawlPlatforms, Players: []brawlFighter{}}
+		Winners: append([]int64{}, g.Winners...), Platforms: brawlPlatforms, Waves: append([]brawlWave{}, g.Waves...),
+		Impacts: append([]brawlImpact(nil), g.Impacts...), Players: []brawlFighter{}}
 	for _, p := range g.Players {
 		v.Players = append(v.Players, *p)
 	}
@@ -133,7 +149,8 @@ func (g *brawlRoom) view(now int64) brawlView {
 
 func (p *brawlFighter) neutral() {
 	p.input = brawlInput{}
-	p.jumpQueued, p.downQueued, p.attackQueued, p.guardQueued = false, false, false, false
+	p.jumpQueued, p.downQueued, p.attackQueued = false, false, false
+	p.pending = brawlBufferedSkill{}
 	p.Crouching = false
 }
 
@@ -142,7 +159,12 @@ func (p *brawlFighter) buttons(input brawlInput, now int64) {
 	p.jumpQueued = p.jumpQueued || (input.Jump && !p.input.Jump)
 	p.downQueued = p.downQueued || (input.Crouch && !p.input.Crouch)
 	p.attackQueued = p.attackQueued || (input.Attack && !p.input.Attack)
-	p.guardQueued = p.guardQueued || (input.Guard && !p.input.Guard)
+	switch {
+	case input.Guard && !p.input.Guard: // K wins a true same-packet tie
+		p.queueSkill(brawlGuardKey, now)
+	case input.Wave && !p.input.Wave:
+		p.queueSkill(brawlWaveKey, now)
+	}
 	p.input, p.inputAt = input, now
 }
 
@@ -155,12 +177,14 @@ func (p *brawlFighter) spawn(now int64) {
 	}
 	p.HP, p.RespawnAt, p.Protected, p.Grounded = 100, 0, now+1200, true
 	p.resetGuard(brawlMaxStamina)
-	p.AttackUntil, p.HitUntil, p.cooldown = 0, 0, 0
+	p.AttackUntil, p.HitUntil, p.cooldown, p.lastLightFrom = 0, 0, 0, 0
+	p.AttackPose, p.AttackFacing = "", 0
 	p.neutral()
 }
 
 func (g *brawlRoom) start(now int64) {
 	g.Round++
+	g.Waves, g.Impacts = nil, nil
 	g.Phase, g.StartAt, g.EndAt = "countdown", now+3000, now+123000
 	g.Winners = nil
 	for _, p := range g.Players {
@@ -171,6 +195,7 @@ func (g *brawlRoom) start(now int64) {
 
 func (g *brawlRoom) finish() {
 	g.Phase = "finished"
+	g.Waves = nil
 	g.Winners = []int64{}
 	best := -1
 	for _, p := range g.Players {
@@ -191,6 +216,12 @@ func (g *brawlRoom) finish() {
 
 func (g *brawlRoom) tick(now int64) {
 	g.Seq++
+	for len(g.Impacts) > 0 && now >= g.Impacts[0].Until {
+		g.Impacts = g.Impacts[1:]
+	}
+	if len(g.Impacts) == 0 {
+		g.Impacts = nil
+	}
 	if g.Seq%30 == 0 && (g.Phase == "lobby" || g.Phase == "finished") {
 		g.freeAbsentSeats(now)
 	}
@@ -266,57 +297,59 @@ func (g *brawlRoom) tick(now int64) {
 	type strike struct {
 		from, to *brawlFighter
 		blocked  bool
+		dir      int
+		y        float64
 	}
 	hits := []strike{}
 	for _, p := range g.Players {
 		attack := p.attackQueued || p.input.Attack
 		p.attackQueued = false
-		if p.Left || p.Lives <= 0 || p.RespawnAt > 0 || now < p.HitUntil || now < p.GuardUntil || now < p.GuardHitUntil || !attack || now < p.cooldown {
+		if p.Left || p.Lives <= 0 || p.RespawnAt > 0 {
 			continue
 		}
-		p.cooldown, p.AttackUntil = now+360, now+170
-		p.Protected = 0 // attacking ends spawn protection
+		if p.takeSkill(brawlWaveKey, now) {
+			g.launchWave(p, now)
+			continue
+		}
+		if !attack || now < p.HitUntil || now < p.GuardUntil || now < p.cooldown {
+			continue
+		}
+		p.beginAttack("punch", now, 360)
 		for _, target := range g.Players {
 			if p.ID == target.ID || target.Left || target.Lives <= 0 || target.RespawnAt > 0 || now < target.Protected {
 				continue
 			}
 			dx := (target.X - p.X) * float64(p.Facing)
 			if dx >= -8 && dx <= 76 && math.Abs(target.Y-p.Y) < 48 {
-				hits = append(hits, strike{from: p, to: target})
+				away := p.Facing
+				if dx < 0 {
+					away = -away
+				}
+				top := target.Y - 63
+				if target.Crouching {
+					top = target.Y - 31
+				}
+				y := min(target.Y-6, max(top, p.strikeY()))
+				hits = append(hits, strike{from: p, to: target, blocked: now < target.GuardUntil, dir: away, y: y})
 			}
 		}
 	}
-	// One K press catches one punch. If several arrive on the same tick,
-	// pick the nearest attacker (seat breaks ties), independently of list order.
-	for _, defender := range g.Players {
-		if now >= defender.GuardUntil {
-			continue
-		}
-		best, distance := -1, math.Inf(1)
-		for i, hit := range hits {
-			if hit.to != defender {
-				continue
-			}
-			d := math.Abs(hit.from.X - defender.X)
-			if best < 0 || d < distance || (d == distance && hit.from.Slot < hits[best].from.Slot) {
-				best, distance = i, d
-			}
-		}
-		if best >= 0 {
-			hits[best].blocked = true
-			defender.counter(hits[best].from, now)
-		}
-	}
+	g.stepWaves(now)
 	for _, hit := range hits {
 		p, target := hit.from, hit.to
-		if hit.blocked || target.Lives <= 0 || target.RespawnAt > 0 {
+		if !hit.blocked && (target.Lives <= 0 || target.RespawnAt > 0) {
+			continue
+		}
+		g.contact("punch", p, target, hit.dir, hit.y, hit.blocked, now)
+		if hit.blocked {
+			target.counter(p, now)
 			continue
 		}
 		damage := 20
 		if target.Crouching {
 			damage = 10
 		}
-		target.HitUntil, target.VX, target.VY = now+150, float64(p.Facing)*300, -110
+		target.lightPush(now, p.ID, hit.dir, brawlPunchPush)
 		target.takeDamage(damage, p, now)
 	}
 	alive := 0
@@ -328,6 +361,19 @@ func (g *brawlRoom) tick(now int64) {
 	if alive <= 1 || now >= g.EndAt {
 		g.finish()
 	}
+}
+
+// A direct hit briefly owns horizontal movement, without changing the jump arc.
+// Do not replace a longer, stronger counter already in progress with a light hit.
+func (p *brawlFighter) lightPush(now, source int64, direction, speed int) {
+	if p.HitUntil > now && math.Abs(p.VX) > float64(speed) {
+		return
+	}
+	until := now + brawlLightHitMS
+	if now < p.HitUntil && source != p.lastLightFrom {
+		until = max(p.HitUntil, now+brawlAssistHitMS)
+	}
+	p.VX, p.HitUntil, p.lastLightFrom = float64(direction*speed), until, source
 }
 
 // When everyone is away the room TTL gives the group time to reconnect. When
@@ -362,7 +408,7 @@ func (a *app) initBrawls() {
 	a.gameWG.Add(1)
 	go func() {
 		defer a.gameWG.Done()
-		ticker := time.NewTicker(time.Second / 30)
+		ticker := time.NewTicker(time.Second / brawlHz)
 		defer ticker.Stop()
 		for {
 			select {
@@ -385,7 +431,7 @@ func (a *app) initBrawls() {
 					}
 					playing := room.Phase == "running" || room.Phase == "countdown"
 					room.tick(now)
-					if len(room.peers) > 0 && (playing && room.Seq%2 == 0 || !playing && room.Seq%30 == 0) {
+					if len(room.peers) > 0 && (playing && (room.Seq%2 == 0 || room.Phase == "finished") || !playing && room.Seq%30 == 0) {
 						room.broadcast(now)
 					}
 				}
